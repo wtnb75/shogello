@@ -11,7 +11,14 @@ task build                                   # bin/ に 3 つのコマンドを�
 ./bin/shogello-random --games 10 --name b
 ./bin/shogello-arena --verify ./data/kifu    # 保存された棋譜を検証する
 ./bin/shogello-arena --games 100             # サーバなしのローカル対戦
+./bin/shogello-arena --elo0 0 --elo1 50      # SPRT で決着が付くまで対局する
 ```
+
+`shogello-arena` は AI を `--a`、`--b` で選び（今は `random` のみ）、A の勝率（引き分けは 0.5 勝）、95% 信頼区間（Wilson 区間）、推定レーティング差（Elo、全勝・全敗では ±Inf）を表示する。
+
+`--elo0`（0）、`--elo1`（50）、`--alpha`（0.05）、`--beta`（0.05）、`--max-games`（1000）のどれかを指定すると SPRT になり（`--games` とは併用不可）、「A と B のレーティング差は `elo1`」と「`elo0`」のどちらが結果に合うかを、十分な確からしさで言えた時点で止まる（誤り率の上限 `alpha`、`beta` が保たれるのは、実際の差が `elo0` 以下か `elo1` 以上の場合）。上限に達した場合は判定なし。勝ち・引き分け・負けを 1 / 0.5 / 0 点とする簡易な形で、判定は先後 1 組ごとと、最後の対局の後（上限が奇数の場合）に行う。
+
+SPRT は対局が互いに独立であることを前提にする。毎回同じように指す AI 同士では同じ 2 局の繰り返しになり、判定は意味を持たない。また、結果を見て打ち切るので、SPRT の後に表示する勝率、区間、Elo 差は偏りうる目安である。
 
 サーバのフラグ: `--addr`（`:8080`）、`--data-dir`（`./data`）、`--stones`（10）、`--move-limit`（100）、`--move-timeout`（10s）。
 
@@ -33,6 +40,11 @@ results, err := client.Run(ctx, "ws://localhost:8080/ws", "my-ai", myAgent, 100)
 
 // サーバなしで 2 つの AI を比べる（先後を入れ替えて 100 局）
 sum, err := client.Match(a, b, 100, client.Options{})
+// 勝率、信頼区間、Elo 差は sum.Score()、sum.Wilson95()、sum.Elo()
+
+// 強くなったかを、決着が付いた時点で打ち切って判定する
+res, err := client.MatchSPRT(a, b, client.SPRT{Elo0: 0, Elo1: 50, Alpha: 0.05, Beta: 0.05, MaxGames: 1000}, client.Options{})
+// res.Verdict は client.AcceptH1 / client.AcceptH0 / client.Inconclusive
 ```
 
 `client.NewRandomAgent(seed)` は強さの基準用のランダム AI。

@@ -115,23 +115,32 @@ type Summary struct{ AWins, BWins, Draws int }
 func Match(a, b Agent, games int, opt Options) (Summary, error) {
 	var sum Summary
 	for i := 0; i < games; i++ {
-		aBlack := i%2 == 0
-		black, white := a, b
-		if !aBlack {
-			black, white = b, a
-		}
-		res, err := Play(black, white, opt)
-		if err != nil {
-			return sum, fmt.Errorf("game %d: %w", i+1, err)
-		}
-		switch {
-		case res.Result == engine.Draw:
-			sum.Draws++
-		case (res.Result == engine.BlackWin) == aBlack:
-			sum.AWins++
-		default:
-			sum.BWins++
+		if err := playMatchGame(a, b, i, opt, &sum); err != nil {
+			return sum, err
 		}
 	}
 	return sum, nil
+}
+
+// playMatchGame plays game i (from 0) of a match, a moving first in even games,
+// and adds its result to sum.
+func playMatchGame(a, b Agent, i int, opt Options, sum *Summary) error {
+	aBlack := i%2 == 0
+	black, white := a, b
+	if !aBlack {
+		black, white = b, a
+	}
+	res, err := Play(black, white, opt)
+	if err != nil {
+		return fmt.Errorf("game %d: %w", i+1, err)
+	}
+	switch {
+	case res.Result == engine.Draw:
+		sum.Draws++
+	case (res.Result == engine.BlackWin) == aBlack:
+		sum.AWins++
+	default:
+		sum.BWins++
+	}
+	return nil
 }
