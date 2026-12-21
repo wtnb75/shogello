@@ -55,20 +55,20 @@ func (s *State) Apply(m Move) error {
 
 	s.ply++
 	s.turn = me.Opp()
-	s.result = s.judge(me)
+	s.result, s.reason = s.judge(me)
 	s.hist = append(s.hist, rec)
 	return nil
 }
 
 // judge decides the result after mover has just moved (s.turn is already the opponent).
 // Priority: king lost, then move limit, then no moves.
-func (s *State) judge(mover Color) Result {
+func (s *State) judge(mover Color) (Result, EndReason) {
 	win := BlackWin
 	if mover == White {
 		win = WhiteWin
 	}
 	if !s.hasKing(mover.Opp()) {
-		return win
+		return win, KingLost
 	}
 	if s.ply >= s.moveLimit {
 		var n [2]int
@@ -79,16 +79,16 @@ func (s *State) judge(mover Color) Result {
 		}
 		switch {
 		case n[Black] > n[White]:
-			return BlackWin
+			return BlackWin, MoveLimitReached
 		case n[Black] < n[White]:
-			return WhiteWin
+			return WhiteWin, MoveLimitReached
 		}
-		return Draw
+		return Draw, MoveLimitReached
 	}
 	if len(s.Legal()) == 0 {
-		return win
+		return win, NoMoves
 	}
-	return Ongoing
+	return Ongoing, NotEnded
 }
 
 func (s *State) hasKing(c Color) bool {
@@ -125,6 +125,7 @@ func (s *State) Undo() {
 	s.ply--
 	s.turn = me
 	s.result = rec.result
+	s.reason = NotEnded
 }
 
 // Clone returns an independent copy of the state, history included.

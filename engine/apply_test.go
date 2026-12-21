@@ -292,3 +292,34 @@ func TestCloneIsIndependent(t *testing.T) {
 		t.Error("Undo on a clone must work")
 	}
 }
+
+func TestEndReason(t *testing.T) {
+	s := NewGame(10, 100)
+	if s.EndReason() != NotEnded {
+		t.Errorf("new game reason = %v", s.EndReason())
+	}
+
+	s = setup(Black, 0, pl{4, 8, King, Black}, pl{1, 4, King, White}, pl{0, 6, Rook, Black}, pl{2, 4, Gold, Black})
+	mustApply(t, s, mv(0, 6, 0, 4))
+	if s.EndReason() != KingLost {
+		t.Errorf("king flipped: reason = %v, want KingLost", s.EndReason())
+	}
+
+	s = setup(Black, 0, append(kings(), pl{4, 6, Pawn, Black})...)
+	s.moveLimit = 1
+	mustApply(t, s, mv(4, 6, 4, 5))
+	if s.EndReason() != MoveLimitReached {
+		t.Errorf("move limit: reason = %v, want MoveLimitReached", s.EndReason())
+	}
+
+	s = setup(Black, 0, pl{8, 8, King, Black},
+		pl{0, 0, King, White}, pl{1, 0, Stone, White}, pl{0, 1, Stone, White}, pl{1, 1, Stone, White})
+	mustApply(t, s, mv(8, 8, 7, 8))
+	if s.EndReason() != NoMoves {
+		t.Errorf("no moves: reason = %v, want NoMoves", s.EndReason())
+	}
+	s.Undo()
+	if s.EndReason() != NotEnded {
+		t.Errorf("after Undo reason = %v, want NotEnded", s.EndReason())
+	}
+}

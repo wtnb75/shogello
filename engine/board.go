@@ -8,6 +8,7 @@ type State struct {
 	ply       int
 	moveLimit int
 	result    Result
+	reason    EndReason
 	hist      []undoRec
 }
 
@@ -50,3 +51,6 @@ func (s *State) MoveLimit() int { return s.moveLimit }
 
 // Result returns the game result (Ongoing until the game ends).
 func (s *State) Result() Result { return s.result }
+
+// EndReason returns why the game ended (NotEnded while it is going on).
+func (s *State) EndReason() EndReason { return s.reason }

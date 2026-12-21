@@ -94,3 +94,13 @@ const (
 	DefaultStones    = 10
 	DefaultMoveLimit = 100
 )
+
+// EndReason is why a game ended.
+type EndReason uint8
+
+const (
+	NotEnded         EndReason = iota
+	KingLost                   // a king was captured or flipped
+	MoveLimitReached           // the move limit was reached
+	NoMoves                    // the next player has no legal move
+)
