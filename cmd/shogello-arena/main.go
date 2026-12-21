@@ -36,14 +36,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 	available := strings.Join(slices.Sorted(maps.Keys(agents)), ", ")
 	nameA := fs.String("a", "random", "agent A: "+available)
 	nameB := fs.String("b", "random", "agent B: "+available)
-	games := fs.Int("games", 100, "games to play (fixed length, without SPRT)")
+	games := fs.Int("games", 100, "games to play (fixed length; cannot be combined with the SPRT flags)")
 	seed := fs.Int64("seed", 1, "random seed")
 	var sprt client.SPRT
-	fs.Float64Var(&sprt.Elo0, "elo0", 0, "SPRT: Elo difference A - B under H0")
-	fs.Float64Var(&sprt.Elo1, "elo1", 50, "SPRT: Elo difference A - B under H1 (above elo0)")
-	fs.Float64Var(&sprt.Alpha, "alpha", 0.05, "SPRT: false positive rate")
-	fs.Float64Var(&sprt.Beta, "beta", 0.05, "SPRT: false negative rate")
-	fs.IntVar(&sprt.MaxGames, "max-games", 1000, "SPRT: give up after this many games")
+	fs.Float64Var(&sprt.Elo0, "elo0", 0, "SPRT: Elo difference A - B under H0; setting it runs an SPRT")
+	fs.Float64Var(&sprt.Elo1, "elo1", 50, "SPRT: Elo difference A - B under H1 (above elo0); setting it runs an SPRT")
+	fs.Float64Var(&sprt.Alpha, "alpha", 0.05, "SPRT: false positive rate; setting it runs an SPRT")
+	fs.Float64Var(&sprt.Beta, "beta", 0.05, "SPRT: false negative rate; setting it runs an SPRT")
+	fs.IntVar(&sprt.MaxGames, "max-games", 1000, "SPRT: give up after this many games; setting it runs an SPRT")
 	verify := fs.String("verify", "", "instead of playing, parse every .kifu file in this directory")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -108,8 +108,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // report prints the results of a match and the strength of agent A.
 func report(w io.Writer, nameA, nameB string, sum client.Summary) {
-	printf(w, "A (%s) wins %d, B (%s) wins %d, draws %d (of %d)\n",
-		nameA, sum.AWins, nameB, sum.BWins, sum.Draws, sum.Games())
+	printf(w, "A: %s, B: %s\n", nameA, nameB)
+	printf(w, "A wins %d, B wins %d, draws %d (of %d)\n", sum.AWins, sum.BWins, sum.Draws, sum.Games())
 	lo, hi := sum.Wilson95()
 	printf(w, "A score %.1f%% (95%% CI %.1f%% - %.1f%%), Elo diff %+.1f\n",
 		100*sum.Score(), 100*lo, 100*hi, sum.Elo())

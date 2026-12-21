@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -10,11 +12,16 @@ func TestRunShowsStrength(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{[]string{"--games", "4"}, []string{"(of 4)", "score", "95% CI", "Elo diff"}},
+		{[]string{"--games", "4"}, []string{"A: random, B: random\n", "\nA wins ", ", B wins ", ", draws ", "(of 4)", "score", "95% CI", "Elo diff"}},
 		{[]string{"--a", "random", "--b", "random", "--max-games", "6"},
 			[]string{"(of 6)", "score", "95% CI", "Elo diff", "SPRT", "no verdict"}},
 		// A single SPRT flag is enough to run the test.
 		{[]string{"--elo0", "-800", "--elo1", "800"}, []string{"SPRT", "accepted"}},
+		// Equal agents are far above -800 and far below 800.
+		{[]string{"--elo0", "-800", "--elo1", "0"},
+			[]string{"H1 accepted: the results favor elo1 = 0 over elo0 = -800"}},
+		{[]string{"--elo0", "0", "--elo1", "800"},
+			[]string{"H0 accepted: the results favor elo0 = 0 over elo1 = 800"}},
 		{[]string{"--alpha", "0.1", "--beta", "0.1", "--max-games", "2"}, []string{"SPRT", "(of 2)"}},
 	}
 	for _, c := range cases {
@@ -49,6 +56,37 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		var out, errOut strings.Builder
 		if code := run(args, &out, &errOut); code == 0 || errOut.Len() == 0 {
 			t.Errorf("%v: exit %d, stderr %q; want an error", args, code, errOut.String())
+		}
+	}
+}
+
+func TestRunVerify(t *testing.T) {
+	const head = "# shogello棋譜 v1\n"
+	cases := []struct {
+		name string
+		file string // content of the only kifu file; empty for no file
+		code int
+		want []string
+	}{
+		{"empty directory", "", 1, []string{"0 files, 0 bad"}},
+		{"valid file", head + "   1 ７六歩(77)\n   2 ３四歩(33)\n", 0, []string{"1 files, 0 bad"}},
+		{"bad file", head + "   1 nonsense\n", 1, []string{"NG ", "1 files, 1 bad"}},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		if c.file != "" {
+			if err := os.WriteFile(filepath.Join(dir, "game.kifu"), []byte(c.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out, errOut strings.Builder
+		if code := run([]string{"--verify", dir}, &out, &errOut); code != c.code {
+			t.Errorf("%s: exit %d, want %d: %s%s", c.name, code, c.code, out.String(), errOut.String())
+		}
+		for _, w := range c.want {
+			if !strings.Contains(out.String(), w) {
+				t.Errorf("%s: output lacks %q:\n%s", c.name, w, out.String())
+			}
 		}
 	}
 }
