@@ -102,7 +102,7 @@ func (c *session) playGame(ctx context.Context, m proto.Matched, agent Agent) (G
 		}
 		switch t := msg.(type) {
 		case proto.End:
-			return GameResult{Result: parseResult(t.Result), Reason: t.Reason, Game: t.Game, KifuPath: t.KifuPath}, nil
+			return GameResult{Result: parseResult(t.Result), Reason: t.Reason, Moves: t.Moves, Game: t.Game, KifuPath: t.KifuPath}, nil
 		case proto.Turn:
 			if t.Game != m.Game {
 				return GameResult{}, fmt.Errorf("turn for game %s, expected %s", t.Game, m.Game)

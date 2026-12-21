@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -185,7 +186,7 @@ func TestTwoClientsPlayToEnd(t *testing.T) {
 	go func() { defer wg.Done(); endW = autoplay(p.white, rand.New(rand.NewSource(2))) }()
 	wg.Wait()
 
-	if endB != endW || endB.Game != p.blackM.Game {
+	if !reflect.DeepEqual(endB, endW) || endB.Game != p.blackM.Game {
 		t.Fatalf("ends differ: %+v vs %+v", endB, endW)
 	}
 	switch endB.Reason {

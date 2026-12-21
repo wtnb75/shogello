@@ -16,6 +16,7 @@ func TestRoundTrip(t *testing.T) {
 		Turn{Game: "g1", Moves: []string{}, Legal: []string{"７六歩(77)"}},
 		MoveMsg{Game: "g1", Move: "７六歩(77)"},
 		End{Game: "g1", Result: ResultBlack, Reason: ReasonKingCaptured, KifuPath: "data/kifu/x.kifu"},
+		End{Game: "g1", Result: ResultDraw, Reason: ReasonMoveLimit, KifuPath: "x.kifu", Moves: []string{"７六歩(77)", "３四歩(33)"}},
 		ErrorMsg{Code: "bad_message", Message: "oops"},
 	}
 	for _, m := range msgs {
@@ -49,6 +50,17 @@ func TestWireFormat(t *testing.T) {
 	}
 	if m["type"] != "matched" {
 		t.Errorf("type = %v", m["type"])
+	}
+}
+
+// A server older than the moves field sends an end without it.
+func TestDecodeEndWithoutMoves(t *testing.T) {
+	got, err := Decode([]byte(`{"type":"end","game":"g","result":"draw","reason":"move_limit","kifu_path":"x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end, ok := got.(End); !ok || end.Game != "g" || end.Moves != nil {
+		t.Errorf("Decode = %+v, want an end without moves", got)
 	}
 }
 

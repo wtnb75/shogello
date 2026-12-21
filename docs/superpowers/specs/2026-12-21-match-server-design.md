@@ -84,7 +84,7 @@ tools/ludii/          Ludii と突き合わせるための Java の小さなハ�
 | S→C | `matched` | `game`（局の識別子）、`color`（`black` / `white`）、`opponent`（名前）、`stones`、`move_limit`、`move_timeout_ms` |
 | S→C | `turn` | `game`、`moves`（ここまでの手順の全部）、`legal`（合法手の一覧） |
 | C→S | `move` | `game`、`move` |
-| S→C | `end` | `game`、`result`（`black` / `white` / `draw`）、`reason`（`king_captured` / `move_limit` / `no_moves` / `illegal_move` / `timeout` / `disconnect`）、`kifu_path`（サーバ側のパス） |
+| S→C | `end` | `game`、`result`（`black` / `white` / `draw`）、`reason`（`king_captured` / `move_limit` / `no_moves` / `illegal_move` / `timeout` / `disconnect`）、`kifu_path`（サーバ側のパス）、`moves`（最終的な手順。反則の手は含まない。0 手なら省略） |
 | S→C | `error` | `code`、`message`（不正なメッセージ。対局中の不正な手は `end` で負けにする） |
 
 - 先手の `turn` は `matched` の直後に届く。自分の手番でないときは `turn` は届かない。

@@ -59,7 +59,7 @@ res, err := client.MatchSPRT(a, b, client.SPRT{Elo0: 0, Elo1: 50, Alpha: 0.05, B
 | S→C | `matched` | `game`、`color`（`black` / `white`）、`opponent`、`stones`、`move_limit`、`move_timeout_ms` |
 | S→C | `turn` | `game`、`moves`（ここまでの手順）、`legal`（合法手） |
 | C→S | `move` | `game`、`move`（棋譜の書き方そのまま。例 `７六歩(77)`） |
-| S→C | `end` | `game`、`result`、`reason`、`kifu_path` |
+| S→C | `end` | `game`、`result`、`reason`、`kifu_path`、`moves`（最終的な手順。反則の手は含まない。0 手なら省略） |
 | S→C | `error` | `code`、`message` |
 
 - 先手の `turn` は `matched` の直後に届く。手番でない側には `turn` は届かない。

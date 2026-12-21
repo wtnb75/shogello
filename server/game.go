@@ -169,7 +169,7 @@ func (g *game) finish(out outcome) {
 	}
 	g.srv.mu.Unlock()
 
-	end := proto.End{Game: g.id, Result: rec.Result, Reason: out.reason, KifuPath: path}
+	end := proto.End{Game: g.id, Result: rec.Result, Reason: out.reason, KifuPath: path, Moves: g.moves}
 	for _, p := range g.players {
 		p.send(end)
 	}
