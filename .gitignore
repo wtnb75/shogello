@@ -1,0 +1,5 @@
+Ludii-*.jar
+data/
+bin/
+tools/ludii/*.class
+.superpowers/
