@@ -77,12 +77,15 @@ type MoveMsg struct {
 	Move string `json:"move"`
 }
 
-// End announces the end of a game (S→C).
+// End announces the end of a game (S→C). Moves is the final move list in the
+// same notation as Turn.Moves, without a move that lost the game by being illegal.
+// It is omitted when no move was played.
 type End struct {
-	Game     string `json:"game"`
-	Result   string `json:"result"`
-	Reason   string `json:"reason"`
-	KifuPath string `json:"kifu_path"`
+	Game     string   `json:"game"`
+	Result   string   `json:"result"`
+	Reason   string   `json:"reason"`
+	KifuPath string   `json:"kifu_path"`
+	Moves    []string `json:"moves,omitempty"`
 }
 
 // ErrorMsg reports a problem with a client message (S→C).

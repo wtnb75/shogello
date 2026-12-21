@@ -10,8 +10,10 @@ import (
 	"shogello/proto"
 )
 
-// GameResult is the outcome of one game. Moves is set by Play (kifu notation, no
-// move numbers); Game and KifuPath are set by Run (the kifu path is on the server).
+// GameResult is the outcome of one game. Moves is set by Play and Run (kifu
+// notation, no move numbers; Run takes it from the server, so it is empty with a
+// server that does not send it); Game and KifuPath are set by Run (the kifu path
+// is on the server).
 type GameResult struct {
 	Result   engine.Result
 	Reason   string
