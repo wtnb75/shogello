@@ -109,7 +109,7 @@ func (g *game) play() outcome {
 		timer.Stop()
 
 		if g.state.Result() != engine.Ongoing {
-			return outcome{g.state.Result(), endReason(g.state.EndReason())}
+			return outcome{g.state.Result(), proto.ReasonName(g.state.EndReason())}
 		}
 	}
 }
@@ -143,26 +143,6 @@ func (g *game) sendTurn(p *conn) {
 	p.send(proto.Turn{Game: g.id, Moves: append([]string{}, g.moves...), Legal: texts})
 }
 
-func endReason(r engine.EndReason) string {
-	switch r {
-	case engine.KingLost:
-		return proto.ReasonKingCaptured
-	case engine.MoveLimitReached:
-		return proto.ReasonMoveLimit
-	}
-	return proto.ReasonNoMoves
-}
-
-func resultName(r engine.Result) string {
-	switch r {
-	case engine.BlackWin:
-		return proto.ResultBlack
-	case engine.WhiteWin:
-		return proto.ResultWhite
-	}
-	return proto.ResultDraw
-}
-
 // finish saves the record, frees the players for a new game and tells them.
 func (g *game) finish(out outcome) {
 	cfg := g.srv.cfg
@@ -170,7 +150,7 @@ func (g *game) finish(out outcome) {
 	h := kifu.Header{Stones: cfg.Stones, MoveLimit: cfg.MoveLimit, Black: black.name, White: white.name}
 	rec := Record{
 		Game: g.id, Black: black.name, White: white.name,
-		Result: resultName(out.result), Reason: out.reason, Time: time.Now(),
+		Result: proto.ResultName(out.result), Reason: out.reason, Time: time.Now(),
 	}
 	path, err := g.srv.store.Save(h, g.moves, out.result, rec)
 	if err != nil {

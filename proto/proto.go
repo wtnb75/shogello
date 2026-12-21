@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"shogello/engine"
 )
 
 // Version is the protocol version a client announces in Hello.
@@ -188,4 +190,26 @@ func Decode(data []byte) (any, error) {
 		return nil, fmt.Errorf("proto: %s: %w", env.Type, err)
 	}
 	return msg, nil
+}
+
+// ReasonName returns the wire name of a normal end reason.
+func ReasonName(r engine.EndReason) string {
+	switch r {
+	case engine.KingLost:
+		return ReasonKingCaptured
+	case engine.MoveLimitReached:
+		return ReasonMoveLimit
+	}
+	return ReasonNoMoves
+}
+
+// ResultName returns the wire name of a game result.
+func ResultName(r engine.Result) string {
+	switch r {
+	case engine.BlackWin:
+		return ResultBlack
+	case engine.WhiteWin:
+		return ResultWhite
+	}
+	return ResultDraw
 }
