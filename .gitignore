@@ -3,3 +3,5 @@ data/
 bin/
 tools/ludii/*.class
 .superpowers/
+.solo/cache/
+.flow/
