@@ -23,6 +23,7 @@ func TestRunShowsStrength(t *testing.T) {
 		{[]string{"--elo0", "0", "--elo1", "800"},
 			[]string{"H0 accepted: the results favor elo0 = 0 over elo1 = 800"}},
 		{[]string{"--alpha", "0.1", "--beta", "0.1", "--max-games", "2"}, []string{"SPRT", "(of 2)"}},
+		{[]string{"--a", "greedy", "--games", "2"}, []string{"A: greedy, B: random\n", "(of 2)"}},
 	}
 	for _, c := range cases {
 		var out, errOut strings.Builder
