@@ -5,13 +5,14 @@
 ## 使い方
 
 ```
-task build                                   # bin/ に 3 つのコマンドを作る
+task build                                   # bin/ に 4 つのコマンドを作る
 ./bin/shogello-server --data-dir ./data      # サーバ（既定 :8080）
 ./bin/shogello-random --games 10 --name a &  # ランダムに指す bot を 2 つつなぐ
 ./bin/shogello-random --games 10 --name b
 ./bin/shogello-arena --verify ./data/kifu    # 保存された棋譜を検証する
 ./bin/shogello-arena --games 100             # サーバなしのローカル対戦
 ./bin/shogello-arena --elo0 0 --elo1 50      # SPRT で決着が付くまで対局する
+./bin/shogello-stats --data-dir ./data       # サーバの対局結果を集計する
 ```
 
 `shogello-arena` は AI を `--a`、`--b` で選び（`random` と `greedy`。既定はどちらも `random`）、A の勝率（引き分けは 0.5 勝）、95% 信頼区間（Wilson 区間）、推定レーティング差（Elo、全勝・全敗では ±Inf）を表示する。
@@ -23,6 +24,19 @@ SPRT は対局が互いに独立であることを前提にする。毎回同じ
 サーバのフラグ: `--addr`（`:8080`）、`--data-dir`（`./data`）、`--stones`（10）、`--move-limit`（100）、`--move-timeout`（10s）。
 
 棋譜は `data/kifu/<日時>-<局>.kifu`（v1 形式）に、1 局ごとの結果（勝敗・理由・手数）は `data/results.jsonl` に書かれる。
+
+`shogello-stats` は `results.jsonl` を読んで、AI ごとの勝ち・負け・引き分けと勝率（先手・後手・合計）、AI の組み合わせごとの対戦表、終局の理由の内訳を表示する。
+
+- 反則・タイムアウト・切断で終わった対局は勝敗と勝率に含めず、原因を作った側の負けを理由ごとに、相手の勝ちを別の欄に数える。
+- 勝率は引き分けを 0.5 勝とし、対象の対局が無ければ `-`（JSON では `null`）。
+- `--name <名前>` はその名前（完全一致）の AI の対局だけを数え、AI ごとの欄もその AI だけになる。
+- `--since` は指定した時刻以降に終局した対局だけを数える。`YYYY-MM-DD`（ローカル時刻の 0 時）か RFC 3339 で指定する。
+- `--format json` は同じ集計を JSON で出力する（既定は `table`）。
+- 壊れた行は行番号を標準エラーに警告して読み飛ばす。
+- 対戦表は名前の順で先の AI が A。同じ名前同士の対局では、A が先手、B が後手。
+- 同じ名前同士の対局は、その AI の先手と後手の両方に数えるので、合計では 1 局が 2 件になる。
+
+AI の版は区別しないので、版ごとに比べるときは名前に版を入れる（例 `my-ai-v2`）。
 
 ## AI を書く
 
