@@ -134,25 +134,3 @@ func (s *State) Clone() *State {
 	copy(c.hist, s.hist)
 	return &c
 }
-
-// winsAtOnce reports whether moving p from->to ends the game by king loss
-// (the enemy king is captured or flipped). The board is restored before returning.
-func (s *State) winsAtOnce(from, to Square, p Piece) bool {
-	me := p.Owner
-	target := s.board[to]
-	if target.Kind == King && target.Owner != me {
-		return true
-	}
-	s.board[from] = Piece{}
-	s.board[to] = p
-	var buf [8]Square
-	win := false
-	for _, q := range s.flips(to, me, buf[:0]) {
-		if s.board[q].Kind == King {
-			win = true
-		}
-	}
-	s.board[to] = target
-	s.board[from] = p
-	return win
-}

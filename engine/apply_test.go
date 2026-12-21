@@ -109,8 +109,9 @@ func TestKingCapturedWins(t *testing.T) {
 	}
 }
 
-func TestKingWinOffersNoPromotionChoice(t *testing.T) {
-	// A promoting move that ends the game on the first stage has no promote variant.
+func TestKingWinStillOffersPromotionChoice(t *testing.T) {
+	// Ludii decides king loss only after the promotion choice (its "Next" player is
+	// still the mover during the choice), so the choice is offered and both end the game.
 	cases := []struct {
 		name   string
 		pieces []pl
@@ -121,17 +122,56 @@ func TestKingWinOffersNoPromotionChoice(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			s := setup(Black, 0, c.pieces...)
+			want := []Move{mv(4, 3, 4, 2), {From: sq(4, 3), To: sq(4, 2), Promote: true}}
 			var got []Move
 			for _, m := range s.Legal() {
 				if m.From == sq(4, 3) && m.To == sq(4, 2) {
 					got = append(got, m)
 				}
 			}
-			want := []Move{mv(4, 3, 4, 2)}
 			if !slices.Equal(got, want) {
-				t.Errorf("moves = %+v, want only the non-promoting move", got)
+				t.Fatalf("moves = %+v, want plain and promoting", got)
+			}
+			for _, m := range want {
+				c := s.Clone()
+				mustApply(t, c, m)
+				if c.Result() != BlackWin {
+					t.Errorf("%+v: result = %v, want black win", m, c.Result())
+				}
 			}
 		})
+	}
+}
+
+func TestLastMoveOffersNoPromotionChoice(t *testing.T) {
+	// The move that reaches the move limit ends the game at once (as in Ludii),
+	// so no optional promotion is offered; forced promotion still applies.
+	s := setup(Black, 0, append(kings(), pl{4, 3, Silver, Black}, pl{5, 3, Pawn, Black}, pl{5, 1, Pawn, Black})...)
+	s.moveLimit = 1
+	for _, m := range s.Legal() {
+		if m.Promote && m.From == sq(4, 3) {
+			t.Errorf("optional promotion offered on the last move: %+v", m)
+		}
+	}
+	var forced bool
+	for _, m := range s.Legal() {
+		if m.From == sq(5, 1) && m.To == sq(5, 0) {
+			forced = m.Promote
+		}
+	}
+	if !forced {
+		t.Error("forced promotion must still be applied on the last move")
+	}
+	// One move earlier the choice exists.
+	s.moveLimit = 2
+	var both int
+	for _, m := range s.Legal() {
+		if m.From == sq(4, 3) && m.To == sq(4, 2) {
+			both++
+		}
+	}
+	if both != 2 {
+		t.Errorf("promotion variants before the last move = %d, want 2", both)
 	}
 }
 

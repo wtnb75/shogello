@@ -22,7 +22,7 @@
 
 ## Review Focus
 
-1. 成る手の第 1 段階で王を反転して勝ちが決まるとき、成る・成らないの選択は出ず、1 つの手として終わる（Task 4, 5）。
+1. 王を取る・反転させる手でも成りの選択は出て、どちらを選んでも勝ちになる。手数上限に達する最後の手には任意の成りの選択が出ない（Task 4, 5。Ludii で確認済み）。
 2. 反転できない石打ちは合法手に出ない。次の手番の側に合法手が 0 件なら、直前に指した側の勝ちになる（Task 3, 4）。
 3. 待ち行列に入ったまま切断・二重 `queue`・対局中の `queue` は、行列を壊さず `error` で返す（Task 8）。
 4. 手番でない側の `move`、別の局の `game` ID、壊れた JSON は、サーバを落とさず `error` で返す（Task 8）。
@@ -103,7 +103,7 @@ func (s *State) Clone() *State
 - [ ] **Step 1: テスト**
   - `TestCaptureGivesStone`: 取った駒は種類に関係なく持ち石が 1 増える。
   - `TestFlipKeepsKindAndPromotion`: 挟んだ駒は持ち主だけ変わり、種類（成駒を含む）はそのまま。連鎖しない（反転した駒がさらに別の駒を挟んでも反転しない）。
-  - `TestKingFlippedWins`: 王を反転した（または取った）側が即勝ち。**成る手の第 1 段階で王を反転して終局する場合**は、`Promote` 付きと無しの区別なく終わり、`Legal` はその手を成り無しで返す（Review Focus 1）。
+  - `TestKingFlippedWins`: 王を反転した（または取った）側が即勝ち。王を取る・反転させる手にも成りの選択が出て、どちらでも勝ちになる。手数上限に達する最後の手は、任意の成りの選択を出さない（Review Focus 1、Ludii の挙動。`TestKingWinStillOffersPromotionChoice` / `TestLastMoveOffersNoPromotionChoice`）。
   - `TestMoveLimit`: 手数上限に達した手で、盤上の駒数（石を含む、持ち石を除く）が多い側の勝ち、同数は引き分け。
   - `TestNoMovesLoses`: 相手に合法手が 0 件になる手を指すと、指した側の勝ち（Review Focus 2）。
   - `TestApplyIllegal`: 合法でない手はエラーで、状態は変わらない。

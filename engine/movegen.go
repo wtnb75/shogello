@@ -165,8 +165,9 @@ func (s *State) appendPromotions(moves []Move, from, to Square, p Piece, fy, ty 
 	}
 	if !forced {
 		moves = append(moves, Move{From: from, To: to})
-		// A move that ends the game on its first stage offers no promotion choice.
-		if s.winsAtOnce(from, to, p) {
+		// As in Ludii, the move that reaches the move limit ends the game before
+		// the promotion choice. (King loss is decided only after the choice.)
+		if s.ply+1 >= s.moveLimit {
 			return moves
 		}
 	}
