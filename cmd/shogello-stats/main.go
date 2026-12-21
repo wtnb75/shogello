@@ -95,7 +95,8 @@ func load(path string, f filter, stderr io.Writer) (report, error) {
 	}
 	defer func() { _ = file.Close() }()
 	return aggregate(file, f, func(line int, err error) {
-		printf(stderr, "warning: %s:%d: skipped a broken line: %v\n", path, line, err)
+		// The error can echo a field of any length, so it is cut.
+		printf(stderr, "warning: %s:%d: skipped a broken line: %.200v\n", path, line, err)
 	})
 }
 
@@ -150,9 +151,10 @@ func writeTable(w io.Writer, rep report) error {
 }
 
 // printable quotes a name that would break the table, control the terminal or
-// look like another name: the server accepts any non-empty name.
+// look like another name: the server accepts any non-empty name. A name with a
+// double quote is quoted too, so that it cannot pass for a quoted one.
 func printable(name string) string {
-	if strings.TrimSpace(name) != name || strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+	if strings.TrimSpace(name) != name || strings.Contains(name, `"`) || strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return strconv.Quote(name)
 	}
 	return name

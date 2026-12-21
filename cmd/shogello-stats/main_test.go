@@ -171,6 +171,21 @@ func TestTableQuotesUnprintableNames(t *testing.T) {
 	}
 }
 
+// A name that looks like a quoted one must not print the same as that one.
+func TestTableQuotesNamesWithQuotes(t *testing.T) {
+	dir := dataDir(t, line(t, `"a "`, "a ", "black", "king_captured", "2026-12-01T00:00:00Z"))
+	var out, errOut strings.Builder
+	if code := run([]string{"--data-dir", dir}, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	got := rows(out.String())
+	for _, want := range []string{`"\"a \"" total 1 0 0 100.0% 0 0 0 0`, `"a " total 0 1 0 0.0% 0 0 0 0`} {
+		if !slices.Contains(got, want) {
+			t.Errorf("output lacks row %q:\n%s", want, out.String())
+		}
+	}
+}
+
 func TestSelfPlay(t *testing.T) {
 	dir := dataDir(t,
 		line(t, "a", "a", "black", "king_captured", "2026-12-01T00:00:00Z"),
@@ -293,6 +308,31 @@ func TestBrokenLinesAreWarned(t *testing.T) {
 	}
 	if n := strings.Count(warnings, "warning:"); n != len(lines) {
 		t.Errorf("%d warnings, want %d:\n%s", n, len(lines), warnings)
+	}
+}
+
+// A warning echoes only the start of a huge field.
+func TestWarningsAreShort(t *testing.T) {
+	long := strings.Repeat("x", 100_000)
+	at := "2026-12-01T00:00:00Z"
+	dir := dataDir(t,
+		line(t, "a", "b", "black", long, at),
+		line(t, "a", "b", long, "king_captured", at),
+		`{"black":"a","white":"b","result":"black","reason":"king_captured","time":"`+long+`"}`,
+		line(t, "a", "b", "black", "king_captured", at),
+	)
+	got, warnings := runJSON(t, "--data-dir", dir)
+	if got.Games != 1 {
+		t.Errorf("games %d, want 1", got.Games)
+	}
+	for n := 1; n <= 3; n++ {
+		if !strings.Contains(warnings, fmt.Sprintf("results.jsonl:%d:", n)) {
+			t.Errorf("no warning for line %d", n)
+		}
+	}
+	// Three warnings, each with the path and at most 200 characters of error.
+	if limit := 3 * (len(dir) + 300); len(warnings) > limit {
+		t.Errorf("warnings have %d bytes, want at most %d", len(warnings), limit)
 	}
 }
 
