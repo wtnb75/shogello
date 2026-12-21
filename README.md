@@ -63,6 +63,29 @@ res, err := client.MatchSPRT(a, b, client.SPRT{Elo0: 0, Elo1: 50, Alpha: 0.05, B
 
 `client.NewRandomAgent(seed)` は強さの基準用のランダム AI。`client.NewGreedyAgent(seed)` はもう一段上の基準の 1 手読み AI で、即勝ちの手があれば指し、次の 1 手で自分の王が取られる・反転される手を避け（全部そうなら避けない）、指した後の盤上の駒数差（石を含み、持ち石は除く）が最大の手を選ぶ。同点は乱数で選び、同じ seed なら同じように指す。
 
+## 定石
+
+`client.NewBookAgent(b, inner, seed, client.BookOptions{})` は、定石にある局面では定石の手を指し、無い局面と深さの上限を超えた後は `inner` に任せる AI。定石は序盤（20 手程度）に限る想定で、深さの上限の既定は 20 手（両者の合計）。
+
+```go
+b, err := book.Load("book.json")
+agent := client.NewBookAgent(b, client.NewGreedyAgent(1), 1, client.BookOptions{})
+```
+
+定石ファイルは JSON で、局面のキー（`engine.State.Key()`。盤面・手番・両者の持ち石で、手数は含まないので、手順が違っても同じ局面は同じキー）ごとに手を並べる。`wins` と `losses` はその手を指した側から見た数で、`games` は `wins + losses + draws`。`eval`（評価値）は省略でき、手の選択には使わない。
+
+```json
+{
+  "positions": {
+    "lnsgkgsnl.r.....b.ppppppppp...........................PPPPPPPPP.B.....R.LNSGKGSNL b 10 10": [
+      {"move": "７六歩(77)", "games": 10, "wins": 6, "losses": 3, "draws": 1}
+    ]
+  }
+}
+```
+
+手は、合法で試行回数が下限（既定 5）以上のものから、勝率（引き分けは 0.5 勝）の 95% 信頼下限を重みにして乱数で選ぶ。勝ちも引き分けも無い手は選ばない。合法でない手は無視する。
+
 ## プロトコル（WebSocket `/ws`、JSON 1 メッセージ = 1 フレーム）
 
 | 方向 | type | 内容 |
