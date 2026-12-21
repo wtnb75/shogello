@@ -70,6 +70,8 @@ res, err := client.MatchSPRT(a, b, client.SPRT{Elo0: 0, Elo1: 50, Alpha: 0.05, B
 
 `Ludii-1.3.14.jar` をリポジトリ直下に置くと、`go test ./tools/ludii/` が Ludii とランダム対局を突き合わせる（詳細は `tools/ludii/README.md`）。jar が無ければスキップされる。
 
+CI（GitHub Actions、`.github/workflows/ci.yml`）は push と pull request で `task build`・`task test`・`task lint` と `go test -race ./...` を実行する。jar を置かないので、CI では Ludii の突き合わせはスキップされる。
+
 ## 設計
 
 `docs/superpowers/specs/2026-12-21-match-server-design.md`（設計書）と `docs/superpowers/plans/2026-12-21-match-server.md`（実装計画）。
