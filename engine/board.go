@@ -8,6 +8,7 @@ type State struct {
 	ply       int
 	moveLimit int
 	result    Result
+	hist      []undoRec
 }
 
 // NewGame returns the initial position with the given stones in hand and move limit.

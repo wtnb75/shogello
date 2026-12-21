@@ -165,6 +165,10 @@ func (s *State) appendPromotions(moves []Move, from, to Square, p Piece, fy, ty 
 	}
 	if !forced {
 		moves = append(moves, Move{From: from, To: to})
+		// A move that ends the game on its first stage offers no promotion choice.
+		if s.winsAtOnce(from, to, p) {
+			return moves
+		}
 	}
 	return append(moves, Move{From: from, To: to, Promote: true})
 }
