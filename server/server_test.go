@@ -52,7 +52,7 @@ func (ts *testServer) dialRaw(t *testing.T) *client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ws.CloseNow() })
+	t.Cleanup(func() { _ = ws.CloseNow() })
 	return &client{t: t, ws: ws}
 }
 
@@ -258,7 +258,7 @@ func TestDisconnectMidGame(t *testing.T) {
 		ts := newTestServer(t)
 		p := match(t, ts.dial(t, "alpha"), ts.dial(t, "beta"), "alpha", "beta")
 		p.black.recvTurn()
-		p.black.ws.Close(websocket.StatusNormalClosure, "bye")
+		_ = p.black.ws.Close(websocket.StatusNormalClosure, "bye")
 		end := p.white.recvEnd()
 		if end.Result != proto.ResultWhite || end.Reason != proto.ReasonDisconnect {
 			t.Errorf("end = %+v", end)
@@ -271,7 +271,7 @@ func TestDisconnectMidGame(t *testing.T) {
 		ts := newTestServer(t)
 		p := match(t, ts.dial(t, "alpha"), ts.dial(t, "beta"), "alpha", "beta")
 		p.black.recvTurn()
-		p.white.ws.Close(websocket.StatusNormalClosure, "bye")
+		_ = p.white.ws.Close(websocket.StatusNormalClosure, "bye")
 		end := p.black.recvEnd()
 		if end.Result != proto.ResultBlack || end.Reason != proto.ReasonDisconnect {
 			t.Errorf("end = %+v", end)
@@ -334,7 +334,7 @@ func TestQueueAndMessageEdgeCases(t *testing.T) {
 		a := ts.dial(t, "alpha")
 		a.send(proto.Queue{})
 		waitQueueLen(t, ts.Server, 1)
-		a.ws.Close(websocket.StatusNormalClosure, "bye")
+		_ = a.ws.Close(websocket.StatusNormalClosure, "bye")
 		waitQueueLen(t, ts.Server, 0)
 		match(t, ts.dial(t, "beta"), ts.dial(t, "gamma"), "beta", "gamma")
 	})

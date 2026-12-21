@@ -97,7 +97,7 @@ func newConn(ws *websocket.Conn) *conn {
 func (c *conn) close() {
 	c.once.Do(func() {
 		close(c.done)
-		c.ws.CloseNow()
+		_ = c.ws.CloseNow()
 	})
 }
 

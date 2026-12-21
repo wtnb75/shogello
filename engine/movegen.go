@@ -153,7 +153,7 @@ func (s *State) Legal() []Move {
 
 // appendPromotions appends the move from->to, with promotion variants when allowed.
 func (s *State) appendPromotions(moves []Move, from, to Square, p Piece, fy, ty int) []Move {
-	if !promotable(p.Kind) || !(inZone(p.Owner, ty) || inZone(p.Owner, fy)) {
+	if !promotable(p.Kind) || (!inZone(p.Owner, ty) && !inZone(p.Owner, fy)) {
 		return append(moves, Move{From: from, To: to})
 	}
 	forced := false

@@ -47,7 +47,7 @@ func Run(ctx context.Context, url, name string, agent Agent, games int) ([]GameR
 	if err != nil {
 		return nil, err
 	}
-	defer ws.CloseNow()
+	defer func() { _ = ws.CloseNow() }()
 	ws.SetReadLimit(1 << 20)
 	c := &session{ws: ws}
 
@@ -79,7 +79,7 @@ func Run(ctx context.Context, url, name string, agent Agent, games int) ([]GameR
 		}
 		results = append(results, res)
 	}
-	ws.Close(websocket.StatusNormalClosure, "done")
+	_ = ws.Close(websocket.StatusNormalClosure, "done")
 	return results, nil
 }
 

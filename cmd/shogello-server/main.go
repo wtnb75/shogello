@@ -1,0 +1,47 @@
+// Command shogello-server runs the Shogello match server.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"shogello/server"
+)
+
+func main() {
+	addr := flag.String("addr", ":8080", "listen address")
+	dataDir := flag.String("data-dir", "./data", "directory for kifu files and results.jsonl")
+	stones := flag.Int("stones", 10, "stones in hand per player")
+	moveLimit := flag.Int("move-limit", 100, "moves per game")
+	moveTimeout := flag.Duration("move-timeout", 10*time.Second, "time to answer a turn")
+	flag.Parse()
+
+	srv := server.New(server.Config{
+		DataDir: *dataDir, Stones: *stones, MoveLimit: *moveLimit, MoveTimeout: *moveTimeout,
+	})
+	hs := &http.Server{Addr: *addr, Handler: srv.Handler()}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = hs.Shutdown(shutdownCtx)
+	}()
+
+	slog.Info("listening", "addr", *addr, "data-dir", *dataDir)
+	if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		slog.Error("server failed", "err", err)
+		os.Exit(1)
+	}
+	slog.Info("waiting for running games")
+	srv.Wait()
+}
