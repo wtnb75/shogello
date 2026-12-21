@@ -26,7 +26,7 @@ func (s *State) Apply(m Move) error {
 	if s.result != Ongoing {
 		return errors.New("game is over")
 	}
-	if !slices.Contains(s.Legal(), m) {
+	if !s.isLegal(m) {
 		return fmt.Errorf("illegal move %+v", m)
 	}
 	me := s.turn
@@ -48,7 +48,11 @@ func (s *State) Apply(m Move) error {
 		s.board[m.To] = p
 	}
 
-	rec.flipped = s.flips(m.To, me, nil)
+	// Collect on the stack first so that the history entry allocates only once.
+	var buf [NumSq]Square
+	if f := s.flips(m.To, me, buf[:0]); len(f) > 0 {
+		rec.flipped = slices.Clone(f)
+	}
 	for _, q := range rec.flipped {
 		s.board[q].Owner = me
 	}
@@ -85,7 +89,7 @@ func (s *State) judge(mover Color) (Result, EndReason) {
 		}
 		return Draw, MoveLimitReached
 	}
-	if len(s.Legal()) == 0 {
+	if !s.hasLegalMove() {
 		return win, NoMoves
 	}
 	return Ongoing, NotEnded
