@@ -1,0 +1,15 @@
+[project]
+id_prefix = "S"
+backlog_dir = "docs/backlog"
+
+[docs]
+language = "ja"
+
+[commands]
+build = "task build"
+test = "task test"
+lint = "task lint"
+
+[loop]
+update_wiki = false
+merge = "auto"
