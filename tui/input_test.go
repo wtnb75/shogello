@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -152,6 +153,9 @@ func TestMove(t *testing.T) {
 	if got := targets(t, in); len(got) != 1 || got[0] != at(7, 6) {
 		t.Fatalf("targets %v", got)
 	}
+	if !strings.Contains(in.Status(), "行き先") {
+		t.Errorf("status %q", in.Status())
+	}
 	in, moves = choose(t, in, at(7, 6))
 	one(t, moves, engine.Move{From: at(7, 7), To: at(7, 6)})
 	if got := targets(t, in); len(got) != 0 {
@@ -182,6 +186,12 @@ func TestMove(t *testing.T) {
 
 func TestIllegalMoves(t *testing.T) {
 	in := NewInput(engine.NewGame(10, 100), false)
+	// A piece of the mover without a legal move says so: the knight on 8九.
+	in, stuck := choose(t, in, at(8, 9))
+	none(t, stuck)
+	if len(targets(t, in)) != 0 || !strings.Contains(in.Status(), "その駒は動かせません") {
+		t.Errorf("status %q, targets %v", in.Status(), targets(t, in))
+	}
 	// An empty square and the opponent's piece cannot be selected.
 	for _, q := range []engine.Square{at(5, 5), at(5, 3)} {
 		var moves []engine.Move
@@ -226,6 +236,9 @@ func TestDrop(t *testing.T) {
 	in := NewInput(s, false)
 	in, moves := press(in, keyS)
 	none(t, moves)
+	if !strings.Contains(in.Status(), "石を打つ場所") {
+		t.Errorf("status %q", in.Status())
+	}
 	got := targets(t, in)
 	var want []engine.Square
 	for _, m := range s.Legal() {
@@ -233,7 +246,7 @@ func TestDrop(t *testing.T) {
 			want = append(want, m.To)
 		}
 	}
-	if len(want) == 0 || len(got) != len(want) {
+	if len(want) == 0 || !slices.Equal(got, want) {
 		t.Fatalf("targets %v, want %v", got, want)
 	}
 	in, moves = choose(t, in, at(1, 1)) // flips nothing
@@ -279,8 +292,8 @@ func TestPromotion(t *testing.T) {
 		in, _ = choose(t, in, from)
 		in, moves := choose(t, in, to)
 		none(t, moves)
-		if !strings.Contains(in.Status(), "成りますか") {
-			t.Fatalf("status %q", in.Status())
+		if !in.Asking() || !strings.Contains(in.Status(), "成りますか") {
+			t.Fatalf("asking %v, status %q", in.Asking(), in.Status())
 		}
 		// Other keys wait for the answer.
 		cursor := in.Cursor()
@@ -289,8 +302,14 @@ func TestPromotion(t *testing.T) {
 		if in.Cursor() != cursor {
 			t.Error("the cursor moved while asking")
 		}
+		if !in.Asking() {
+			t.Error("another key ended the question")
+		}
 		in, moves = press(in, tc.key)
 		one(t, moves, engine.Move{From: from, To: to, Promote: tc.promote})
+		if in.Asking() {
+			t.Errorf("%v: still asking", tc.key)
+		}
 		_, moves = press(in, keyY, keyN)
 		none(t, moves)
 	}
@@ -298,7 +317,12 @@ func TestPromotion(t *testing.T) {
 	in := NewInput(position(t, pos), false)
 	in, _ = choose(t, in, from)
 	in, _ = choose(t, in, to)
-	in, moves := press(in, keyEsc, keyY)
+	in, moves := press(in, keyEsc)
+	none(t, moves)
+	if in.Asking() {
+		t.Error("still asking after Esc")
+	}
+	in, moves = press(in, keyY)
 	none(t, moves)
 	if len(targets(t, in)) != 0 {
 		t.Error("Esc did not cancel")
