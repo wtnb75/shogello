@@ -134,11 +134,8 @@ func printable(s string) string {
 	}, s)
 }
 
-// Init implements tea.Model.
-func (m model) Init() tea.Cmd { return nil }
-
-// Update implements tea.Model.
-func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+// Update handles the keys and the timer of the replay.
+func (m model) Update(msg tea.Msg) (model, tea.Cmd) {
 	last := len(m.frames) - 1
 	var cmd tea.Cmd
 	switch msg := msg.(type) {

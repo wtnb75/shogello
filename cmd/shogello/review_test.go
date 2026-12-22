@@ -12,6 +12,7 @@ import (
 
 	"shogello/client"
 	"shogello/engine"
+	"shogello/kifu"
 	"shogello/mate"
 )
 
@@ -372,6 +373,20 @@ func TestReviewViewFits(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A branch that ends the game tells the result, counted from the start.
+func TestBranchShowsTheResult(t *testing.T) {
+	m := settle(reviewLoad(t, "# 持ち石:10 手数上限:3\n７六歩(77)\n３四歩(33)"), "end", "b")
+	m = settle(m, pawn96...)
+	res := m.cur().Result()
+	if res == engine.Ongoing {
+		t.Fatalf("the game goes on:\n%s", shown(m))
+	}
+	want := "結果: " + kifu.FormatResult(res, 3)
+	contains(t, m, want+"（u で 1 手戻す）")
+	m = settle(m, "u")
+	lacks(t, m, want)
 }
 
 // A move that wins on pieces at the move limit gave up nothing, although the

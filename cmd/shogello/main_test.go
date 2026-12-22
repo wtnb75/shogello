@@ -2,12 +2,15 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"shogello/client"
 )
 
 func writeFile(t *testing.T, text string) string {
@@ -34,6 +37,37 @@ func TestRun(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].ascii || !got[1].ascii {
 		t.Fatalf("models %v", got)
+	}
+}
+
+func TestRunReplayAI(t *testing.T) {
+	path := writeFile(t, flipKifu)
+	for _, tc := range []struct {
+		flags []string
+		name  string
+		agent client.Agent
+	}{
+		{nil, "alphabeta", &client.AlphaBetaAgent{}},
+		{[]string{"--ai", "greedy"}, "greedy", &client.GreedyAgent{}},
+		{[]string{"--ai", "random"}, "random", &client.RandomAgent{}},
+		{[]string{"--ai", "mcts"}, "mcts", &client.MCTSAgent{}},
+	} {
+		var got reviewModel
+		start := func(m tea.Model) error {
+			got = m.(reviewModel)
+			return nil
+		}
+		var stderr strings.Builder
+		args := append(append([]string{"replay"}, tc.flags...), path)
+		if code := run(args, &stderr, start); code != 0 {
+			t.Fatalf("%v: code %d: %s", args, code, stderr.String())
+		}
+		if got.aiName != tc.name {
+			t.Errorf("%v: AI %q, want %q", args, got.aiName, tc.name)
+		}
+		if a, want := fmt.Sprintf("%T", got.newAgent()), fmt.Sprintf("%T", tc.agent); a != want {
+			t.Errorf("%v: agent %s, want %s", args, a, want)
+		}
 	}
 }
 

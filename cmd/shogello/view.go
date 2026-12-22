@@ -2,9 +2,6 @@ package main
 
 import (
 	"fmt"
-	"strings"
-
-	tea "charm.land/bubbletea/v2"
 
 	"shogello/engine"
 	"shogello/tui"
@@ -64,13 +61,4 @@ func (m model) lines() (board, status []string) {
 func playerLine(f *frame, c engine.Color, name string) string {
 	// The name comes last: a long one is cut at the edge of the terminal.
 	return stonesLine(f, c) + "  " + name
-}
-
-// View implements tea.Model.
-func (m model) View() tea.View {
-	board, status := m.lines()
-	lines := append(append(board, ""), status...)
-	v := tea.NewView(strings.Join(append(lines, "", legend(m.ascii), replayHelp), "\n"))
-	v.AltScreen = true
-	return v
 }

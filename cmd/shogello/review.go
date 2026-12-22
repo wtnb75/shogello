@@ -10,6 +10,7 @@ import (
 
 	"shogello/client"
 	"shogello/engine"
+	"shogello/kifu"
 	"shogello/mate"
 	"shogello/tui"
 )
@@ -191,8 +192,8 @@ func (m reviewModel) receive(msg suggestMsg) reviewModel {
 
 // replay passes msg to the replay of the game.
 func (m reviewModel) replay(msg tea.Msg) (reviewModel, tea.Cmd) {
-	next, cmd := m.model.Update(msg)
-	m.model = next.(model)
+	var cmd tea.Cmd
+	m.model, cmd = m.model.Update(msg)
 	return m, cmd
 }
 
@@ -355,8 +356,9 @@ func (m reviewModel) View() tea.View {
 func (m *reviewModel) branchLines() []string {
 	f := &m.br.frames[len(m.br.frames)-1]
 	status := m.br.input.Status()
-	if m.cur().Result() != engine.Ongoing {
-		status = "終局（u で 1 手戻す）"
+	if res := m.cur().Result(); res != engine.Ongoing {
+		plies := m.pos + len(m.br.line) - 1 // from the start of the game
+		status = "結果: " + kifu.FormatResult(res, plies) + "（u で 1 手戻す）"
 	}
 	return slices.Concat([]string{
 		playerLine(f, engine.White, m.white),
