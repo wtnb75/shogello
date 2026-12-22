@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"shogello/engine"
@@ -18,14 +19,12 @@ import (
 	"shogello/mate"
 )
 
-// problem is a mate problem, one line of the output. The position is held as the
-// moves that lead to it from the initial position of Stones and MoveLimit, so
-// that it is read with the checks of kifu.Parse.
+// problem is a mate problem, one line of the output.
 type problem struct {
-	Stones    int      `json:"stones"`
-	MoveLimit int      `json:"move_limit"`
-	Moves     []string `json:"moves"`
-	Turn      string   `json:"turn"`
+	Stones    int    `json:"stones"` // of the game of the record
+	MoveLimit int    `json:"move_limit"`
+	Position  string `json:"position"` // see docs/position.md
+	Turn      string `json:"turn"`
 	// Plies is the length of Solution, both sides' moves.
 	Plies    int      `json:"plies"`
 	Solution []string `json:"solution"`
@@ -109,16 +108,15 @@ func readRecord(path string) (kifu.Header, []engine.Move, error) {
 // also when the board did not decide the game (a timeout, for example).
 func (g *generator) add(ctx context.Context, source string, h kifu.Header, moves []engine.Move) error {
 	s := engine.NewGame(h.Stones, h.MoveLimit)
-	texts := make([]string, 0, len(moves))
 	for i := 0; ; i++ {
 		if i >= len(moves)-g.before && s.Result() == engine.Ongoing && !g.seen[s.Key()] {
 			g.searched++
-			line, verdict := g.solve(ctx, h, moves[:i], s)
+			line, verdict := g.solve(ctx, s)
 			switch verdict {
 			case mate.Unknown:
 				g.cutOff++
 			case mate.Mate:
-				if err := g.adopt(ctx, source, h, texts, s, line); err != nil {
+				if err := g.adopt(ctx, source, h, s, line); err != nil {
 					return err
 				}
 			}
@@ -126,22 +124,16 @@ func (g *generator) add(ctx context.Context, source string, h kifu.Header, moves
 		if i == len(moves) {
 			return nil
 		}
-		text, err := s.FormatMove(moves[i])
-		if err != nil {
-			return fmt.Errorf("replaying a parsed record: %w", err)
-		}
 		if err := s.Apply(moves[i]); err != nil {
 			return fmt.Errorf("replaying a parsed record: %w", err)
 		}
-		texts = append(texts, text)
 	}
 }
 
-// solve returns the solution of the position s, reached by moves, if it is a
-// problem: Mate if only one first move mates, NoMate if none or several do, and
+// solve returns the solution of the position s if it is a problem: Mate if only one first move mates, NoMate if none or several do, and
 // Unknown if the node limit left that open. The solution is the shortest mate
 // that the searches within the limit find.
-func (g *generator) solve(ctx context.Context, h kifu.Header, moves []engine.Move, s *engine.State) ([]engine.Move, mate.Verdict) {
+func (g *generator) solve(ctx context.Context, s *engine.State) ([]engine.Move, mate.Verdict) {
 	sv := &mate.Solver{MaxNodes: g.maxNodes}
 	r := sv.Solve(ctx, s)
 	if r.Verdict != mate.Mate {
@@ -157,23 +149,28 @@ func (g *generator) solve(ctx context.Context, h kifu.Header, moves []engine.Mov
 	// The line of the solver need not be the shortest. A mate within n plies is a
 	// mate of the same game with the move limit after n+1 plies: the reply that
 	// reaches the limit ends the game, so it escapes.
-	for n := 1; n < len(r.Moves) && len(moves)+n+1 < h.MoveLimit; n += 2 {
-		short := engine.NewGame(h.Stones, len(moves)+n+1)
-		for _, m := range moves {
-			if err := short.Apply(m); err != nil {
-				panic("tsume: replaying a parsed record: " + err.Error())
-			}
-		}
-		if q := sv.Solve(ctx, short); q.Verdict == mate.Mate {
+	for n := 1; n < len(r.Moves) && s.Ply()+n+1 < s.MoveLimit(); n += 2 {
+		if q := sv.Solve(ctx, withMoveLimit(s, s.Ply()+n+1)); q.Verdict == mate.Mate {
 			return q.Moves, mate.Mate
 		}
 	}
 	return r.Moves, mate.Mate
 }
 
-// adopt records the problem of the position s, reached by the moves of texts,
-// after checking it.
-func (g *generator) adopt(ctx context.Context, source string, h kifu.Header, texts []string, s *engine.State, line []engine.Move) error {
+// withMoveLimit returns the position s with another move limit, above the number
+// of moves played.
+func withMoveLimit(s *engine.State, limit int) *engine.State {
+	fields := strings.Fields(s.Position())
+	fields[len(fields)-1] = strconv.Itoa(limit)
+	p, err := engine.ParsePosition(strings.Join(fields, " "))
+	if err != nil {
+		panic("tsume: reading a written position: " + err.Error())
+	}
+	return p
+}
+
+// adopt records the problem of the position s after checking it.
+func (g *generator) adopt(ctx context.Context, source string, h kifu.Header, s *engine.State, line []engine.Move) error {
 	end := s.Clone()
 	solution := make([]string, 0, len(line))
 	for _, m := range line {
@@ -188,11 +185,11 @@ func (g *generator) adopt(ctx context.Context, source string, h kifu.Header, tex
 	}
 	p := problem{
 		Stones: h.Stones, MoveLimit: h.MoveLimit,
-		Moves: append([]string{}, texts...), Turn: s.Turn().String(),
+		Position: s.Position(), Turn: s.Turn().String(),
 		Plies: len(solution), Solution: solution, Source: source,
 	}
 	if err := g.verify(ctx, p); err != nil {
-		return fmt.Errorf("self-check of the problem after move %d: %w", len(texts), err)
+		return fmt.Errorf("self-check of the problem after move %d: %w", s.Ply(), err)
 	}
 	g.seen[s.Key()] = true
 	g.problems = append(g.problems, p)
@@ -202,12 +199,11 @@ func (g *generator) adopt(ctx context.Context, source string, h kifu.Header, tex
 // verify reads p as a user of the file does, solves it again and plays its
 // solution: the solver must give the same line, and its last move must win.
 func (g *generator) verify(ctx context.Context, p problem) error {
-	header := kifu.Header{Stones: p.Stones, MoveLimit: p.MoveLimit}
-	s, h, moves, err := kifu.Parse(kifu.Write(header, p.Moves, engine.Ongoing))
+	s, err := engine.ParsePosition(p.Position)
 	if err != nil {
 		return err
 	}
-	line, verdict := g.solve(ctx, h, moves, s)
+	line, verdict := g.solve(ctx, s)
 	if verdict != mate.Mate || len(line) != len(p.Solution) {
 		return fmt.Errorf("solving again gave %v in %d plies", verdict, len(line))
 	}
