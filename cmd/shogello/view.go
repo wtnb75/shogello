@@ -15,6 +15,12 @@ func (m model) board() string {
 	return tui.Board{Pieces: f.board, Flipped: f.flipped, ASCII: m.ascii}.String()
 }
 
+// setInput gives in the position s and the flips of f, its frame.
+func setInput(in *tui.Input, s *engine.State, f *frame) {
+	in.SetPosition(s)
+	in.SetFlipped(f.flipped)
+}
+
 // lastMoveLine tells the move that led to f.
 func lastMoveLine(f *frame) string {
 	if f.last == "" {
