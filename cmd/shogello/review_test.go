@@ -23,6 +23,12 @@ const (
 	reviewThreat = "ln1g1gsnl/1rsk5/pppppp1op/7p1/2P6/9/PP1PPPPPL/6R2/bKOGOGSN1 b 13 10 20 100"
 	// Two rooks against a lone king: more than one first move mates.
 	reviewRooks = "4k4/R8/8R/9/9/9/9/9/4K4 b 0 0 0 100"
+	// White can take the escapes of the king with the quiet move ９七と(86):
+	// every move of Black is then mated at once.
+	reviewHisshi = "4k4/9/9/9/9/1t7/P3r4/2s6/K8 w 0 0 0 100"
+	// After ７八龍(67) every move of Black is mated, some of them only by longer
+	// lines than ９八玉(99) is.
+	reviewDeepHisshi = "7k1/9/9/9/9/9/2td5/2PP5/K8 w 0 0 0 100"
 )
 
 // stubAgent answers with the move that choose returns.
@@ -251,6 +257,31 @@ func TestGivenMatePointedOut(t *testing.T) {
 	contains(t, m, "詰み: 後手に詰みがあります", "指摘: 相手に詰みを与えた手です")
 }
 
+func TestUnavoidableMateIsNotPointedOut(t *testing.T) {
+	m := reviewOf(t, reviewHisshi, "９七と(86)")
+	start, quiet := m.states[0], m.moves[0]
+	if startsMate(t.Context(), &mate.Solver{MaxNodes: defaultMaxNodes}, start, quiet) == mate.Mate {
+		t.Fatal("the move of White threatens the king")
+	}
+	for _, game := range []reviewModel{
+		reviewOf(t, reviewHisshi, "９七と(86)", "９八玉(99)"),
+		reviewOf(t, reviewDeepHisshi, "７八龍(67)", "９八玉(99)"),
+	} {
+		m := settle(game, "right", "right")
+		contains(t, m, "詰み: 後手に詰みがあります")
+		lacks(t, m, "与えた")
+	}
+}
+
+// With one node, only a mate at once is found, and only for the move played.
+func TestCutOffSearchOfOtherMovesIsUnknown(t *testing.T) {
+	m := reviewOf(t, reviewDeepHisshi, "７八龍(67)", "９八玉(99)")
+	m.maxNodes = 1
+	m = settle(m, "right", "right")
+	contains(t, m, "詰み: 後手に詰みがあります", "指摘: 詰みを与えたかは分かりません")
+	lacks(t, m, "与えた手です")
+}
+
 func TestCutOffSearchIsUnknown(t *testing.T) {
 	m := reviewOf(t, reviewMate3, "９六歩(97)")
 	m.maxNodes = 1
@@ -326,6 +357,19 @@ func TestKeysWorkWhileSearchingAndStaleResultsAreDropped(t *testing.T) {
 		m = runSearches(m, fresh...)
 		contains(t, m, "詰み: 後手に詰みはありません")
 	}
+}
+
+// The other moves are searched only for a move that may be pointed out.
+func TestStaleSearchOfOtherMovesIsDropped(t *testing.T) {
+	m := reviewOf(t, reviewThreat, "９六歩(97)")
+	m, old := press(m, "right")
+	contains(t, m, "詰み: 調べています")
+	m, fresh := press(m, "left")
+	m = runSearches(m, old...)
+	contains(t, m, "手数: 0/1", "詰み: 調べています")
+	lacks(t, m, "与えた")
+	m = runSearches(m, fresh...)
+	lacks(t, m, "与えた", "調べています")
 }
 
 func TestReviewKeepsReplayKeys(t *testing.T) {
