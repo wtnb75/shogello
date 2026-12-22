@@ -211,9 +211,9 @@ func Parse(text string) (*engine.State, Header, []engine.Move, error) {
 				limit, err2 := strconv.Atoi(m[2])
 				switch {
 				case err1 != nil:
-					return fail("持ち石 is not an integer: " + m[1])
+					return fail(fmt.Sprintf("持ち石 is not an integer: %q", m[1]))
 				case err2 != nil:
-					return fail("手数上限 is not an integer: " + m[2])
+					return fail(fmt.Sprintf("手数上限 is not an integer: %q", m[2]))
 				case stones < 0:
 					return fail("持ち石 must not be negative")
 				case limit < 1:
