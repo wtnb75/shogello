@@ -44,19 +44,55 @@ func judge(ctx context.Context, maxNodes int, line []ply) report {
 	before, mv := line[n-2].state, line[n-1].move
 	r.missed = missedMate(ctx, sv, before, mv, cur.Result())
 
-	// A player who was mated whatever it played did not give the mate.
-	already := mate.NoMate
-	if n > 2 && r.mate != mate.NoMate {
-		already = startsMate(ctx, sv, line[n-3].state, line[n-2].move)
-	}
-	switch {
-	case already == mate.Mate || r.mate == mate.NoMate:
-	case already == mate.Unknown || r.mate == mate.Unknown:
-		r.gave = unsure
-	default:
-		r.gave = yes
-	}
+	r.gave = gaveMate(ctx, sv, line, r.mate)
 	return r
+}
+
+// gaveMate tells whether the last move of line, after which the verdict about
+// mates is after, gave the opponent a mate that another move would have avoided.
+func gaveMate(ctx context.Context, sv *mate.Solver, line []ply, after mate.Verdict) flaw {
+	n := len(line)
+	switch {
+	case after == mate.NoMate:
+		return no
+	// After a mate of the opponent that started with its last move, every move
+	// is mated: there is no need to try them.
+	case n > 2 && startsMate(ctx, sv, line[n-3].state, line[n-2].move) == mate.Mate:
+		return no
+	}
+	switch other := escapes(ctx, sv, line[n-2].state, line[n-1].move); {
+	case other == mate.NoMate && after == mate.Mate:
+		return yes
+	case other == mate.Mate:
+		return no
+	}
+	return unsure
+}
+
+// escapes tells whether a move of s other than mv escapes the mates of the
+// opponent. As for chooseReply, the verdict is NoMate if one does, Mate if all
+// are mated and Unknown if a search was cut off before one was found.
+func escapes(ctx context.Context, sv *mate.Solver, s *engine.State, mv engine.Move) mate.Verdict {
+	verdict := mate.Mate
+	for _, m := range s.Legal() {
+		if ctx.Err() != nil {
+			return mate.Unknown
+		}
+		if m == mv {
+			continue
+		}
+		next := s.Clone()
+		if err := next.Apply(m); err != nil {
+			panic("replay: " + err.Error()) // m is legal
+		}
+		switch sv.Solve(ctx, next).Verdict {
+		case mate.NoMate:
+			return mate.NoMate
+		case mate.Unknown:
+			verdict = mate.Unknown
+		}
+	}
+	return verdict
 }
 
 // missedMate tells whether mv, which was played in s and led to result, gave up
