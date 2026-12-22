@@ -3,7 +3,8 @@
 `docs/shogello.lud` を Ludii で動かし、Go のルールエンジン（`engine/`）と比べる。
 
 ```
-go test ./tools/ludii/                 # 300 局（-short なら 20 局）
+go test ./tools/ludii/                 # ランダム 300 局と偏らせた対局（-short ならランダム 20 局）
+go test -v ./tools/ludii/              # カテゴリごとの件数も出力する
 LUDII_GAMES=3000 LUDII_SEED=42 go test -timeout 40m ./tools/ludii/
 ```
 
@@ -11,7 +12,7 @@ LUDII_GAMES=3000 LUDII_SEED=42 go test -timeout 40m ./tools/ludii/
 
 ## Harness.java
 
-`java -cp Ludii-1.3.14.jar:<classes> Harness <lud> <seed> <games>` はランダム対局を打ち、1 局 1 行の JSON を標準出力に出す。
+`java -cp Ludii-1.3.14.jar:<classes> Harness <lud> <seed> <games> [mode]` は対局を打ち、1 局 1 行の JSON を標準出力に出す。`mode` は指し手の選び方で、省略時は `random`。
 
 `java -cp Ludii-1.3.14.jar:<classes> Harness <lud> replay <from,to,promote>...` は指定した手順を初期局面から再生し、同じ形式で 1 局を出力する（例 `replay 56,47,false`）。合法でない手があるとき、または手順の途中で終局したときは、エラーで終了する。手順が尽きた時点で終局していなければ、`result` は空になる。
 
@@ -33,6 +34,33 @@ LUDII_GAMES=3000 LUDII_SEED=42 go test -timeout 40m ./tools/ludii/
 | N | 桂 | T | と |
 | L | 香 | X | 石 |
 | P | 歩 | `.` | 空き |
+
+## 偏らせた対局モード
+
+ランダム対局では現れにくい局面を踏むためのモード。どれも合法手の中から選び、乱数は `seed` で決まる。突き合わせの内容はランダム対局と同じ。
+
+| mode | 指し手の選び方 | 局数（ランダム N 局に対して） |
+|---|---|---|
+| `random` | 一様ランダム | N（既定 300） |
+| `king` | 半分の確率で、移動先が相手の王に最も近い手（残りはランダム） | N/6 |
+| `stone` | 石打ちがあれば、4 回に 3 回は石打ち | N/6 |
+| `trap` | 手なし終局を狙う（下記） | N/3 |
+
+手なし終局は、ランダム対局や `king`・`stone` ではまず現れない。`trap` は 1 局ごとに「追い詰められる側」を先後交互に決め、両者がその側の手が無くなる局面を目指す。王を取る・反転させる手は避け、王を残したまま終局する手（手なし終局か手数上限）があれば指す。それ以外は、追い詰められる側の駒（石を除く）の数、その王の周囲の空き（自分の駒が無いマス）、王の盤端からの距離が小さくなる手を選ぶ。ただし 5% の確率で、これらに関係なくランダムな手を指す（王を取ることもある）。
+
+## カテゴリの集計
+
+Go 側の再生で、実際に指された手を次のカテゴリに数え、モードごとと合計の件数を出力する（`go test -v`）。
+
+| カテゴリ（出力名） | 条件 |
+|---|---|
+| 強制成り（`forced promotion`） | 成る手を指し、成らない手は合法でない |
+| 手なし終局（`no-moves end`） | 次の手番に合法手が無くて終局した |
+| 石打ちによる王の反転（`stone flips king`） | 石打ちで相手の王を反転させた |
+| 王を取る成り手（`promoting king capture`） | 成る手で相手の王を取った（反転は含まない） |
+| 手数上限の局面（`ply at move limit`） | 手数上限（100 手目）の手が指された |
+
+合計が 0 件のカテゴリがあると、`WARNING: tools/ludii: no game reached "..."` を出力する（テストは失敗しない）。`-short` は局数が少ないので、警告が出ることがある。
 
 ## Ludii の挙動から分かったこと（エンジンに反映済み）
 
