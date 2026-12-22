@@ -52,6 +52,7 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{"--max-games", "0"},
 		{"--max-games", "-1"},
 		{"--games", "10", "--max-games", "20"},
+		{"--games", "2", "--kifu-dir", ""},
 	}
 	for _, args := range cases {
 		var out, errOut strings.Builder
