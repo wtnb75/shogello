@@ -1,6 +1,6 @@
 // Command shogello is the terminal interface of shogello. Its subcommand
 // replay shows a game record on the board, move by move, and tsume shows mate
-// problems and their solutions.
+// problems and their solutions, and lets the user solve them.
 package main
 
 import (
@@ -24,7 +24,7 @@ const usage = `usage: shogello <command> [arguments]
 
 commands:
   replay [--ascii] <kifu file>     show a game record move by move
-  tsume [--ascii] <problem file>   show mate problems and their solutions
+  tsume [--ascii] <problem file>   show and solve mate problems
 `
 
 // run is the command; it returns the exit code. start runs the terminal program.

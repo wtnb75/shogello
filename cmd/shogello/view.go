@@ -26,13 +26,17 @@ func lastMoveLine(f *frame) string {
 	return "直前の手: " + sideNames[f.turn.Opp()] + " " + f.last
 }
 
+// ownerLegend explains how the board shows the pieces of white.
+func ownerLegend(ascii bool) string {
+	if ascii {
+		return "小文字: 後手"
+	}
+	return "v: 後手"
+}
+
 // legend explains the marks of the board.
 func legend(ascii bool) string {
-	owner := "v: 後手"
-	if ascii {
-		owner = "小文字: 後手"
-	}
-	return owner + "  *: 直前の手で寝返った駒"
+	return ownerLegend(ascii) + "  *: 直前の手で寝返った駒"
 }
 
 // View implements tea.Model.

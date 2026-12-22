@@ -131,3 +131,17 @@ func TestParsePositionErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestWithMoveLimit(t *testing.T) {
+	s := engine.NewGame(10, 100)
+	got := s.WithMoveLimit(1)
+	if got.MoveLimit() != 1 || s.MoveLimit() != 100 {
+		t.Fatalf("limits %d and %d", got.MoveLimit(), s.MoveLimit())
+	}
+	if err := got.Apply(got.Legal()[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got.EndReason() != engine.MoveLimitReached || s.Ply() != 0 {
+		t.Errorf("end %v, ply of the original %d", got.EndReason(), s.Ply())
+	}
+}

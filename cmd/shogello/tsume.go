@@ -16,6 +16,8 @@ import (
 type mateProblem struct {
 	frames []frame // frames[i] is the position after i moves of the solution
 	source string  // file name of the record
+	start  *engine.State
+	moves  []engine.Move // the solution
 }
 
 // tsumeModel is the state of the problem viewer.
@@ -25,6 +27,10 @@ type tsumeModel struct {
 
 	cur int // the problem shown
 	pos int // moves of its solution played
+
+	ch       *challenge // nil while the solution is viewed
+	maxNodes int        // node limit of one search
+	searches int        // searches started, to tell their results apart
 }
 
 // newTsumeModel reads a file of shogello-tsume, one JSON object per line. One
@@ -41,7 +47,7 @@ func newTsumeModel(text string, ascii bool) (tsumeModel, error) {
 		}
 		problems = append(problems, p)
 	}
-	return tsumeModel{problems: problems, ascii: ascii}, nil
+	return tsumeModel{problems: problems, ascii: ascii, maxNodes: defaultMaxNodes}, nil
 }
 
 // readProblem reads a line and plays its solution. The side to move and the
@@ -62,7 +68,9 @@ func readProblem(line string) (mateProblem, error) {
 	if len(in.Solution) == 0 {
 		return mateProblem{}, errors.New("no solution")
 	}
+	start := s.Clone()
 	frames := []frame{snapshot(s)}
+	var moves []engine.Move
 	for i, text := range in.Solution {
 		fail := func(err error) (mateProblem, error) {
 			return mateProblem{}, fmt.Errorf("move %d of the solution: %w", i+1, err)
@@ -80,8 +88,9 @@ func readProblem(line string) (mateProblem, error) {
 			return fail(fmt.Errorf("illegal move %q", text))
 		}
 		frames = append(frames, f)
+		moves = append(moves, mv)
 	}
-	return mateProblem{frames: frames, source: printable(in.Source)}, nil
+	return mateProblem{frames: frames, source: printable(in.Source), start: start, moves: moves}, nil
 }
 
 // Init implements tea.Model.
@@ -89,11 +98,19 @@ func (m tsumeModel) Init() tea.Cmd { return nil }
 
 // Update implements tea.Model.
 func (m tsumeModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if r, ok := msg.(replyMsg); ok {
+		return m.receive(r), nil
+	}
 	key, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return m, nil
 	}
+	if m.ch != nil {
+		return m.updateChallenge(key)
+	}
 	switch key.String() {
+	case "c":
+		m.ch = newChallenge(&m.problems[m.cur], m.ascii)
 	case "left":
 		m.pos = max(m.pos-1, 0)
 	case "right":
@@ -112,29 +129,32 @@ func (m tsumeModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func stonesLine(f *frame, c engine.Color) string {
+	return fmt.Sprintf("%s: 持ち石 %d", sideNames[c], f.stones[c])
+}
+
 // View implements tea.Model.
 func (m tsumeModel) View() tea.View {
+	if m.ch != nil {
+		return m.challengeView()
+	}
 	p := &m.problems[m.cur]
 	f := &p.frames[m.pos]
 	moves := len(p.frames) - 1
-	stones := func(c engine.Color) string {
-		return fmt.Sprintf("%s: 持ち石 %d", sideNames[c], f.stones[c])
-	}
-
 	v := tea.NewView(strings.Join([]string{
 		fmt.Sprintf("問題 %d/%d  手番: %s  詰みまで %d手", m.cur+1, len(m.problems), sideNames[p.frames[0].turn], moves),
 		// The name comes last: a long one is cut at the edge of the terminal.
 		"元の棋譜: " + p.source,
 		"",
-		stones(engine.White),
+		stonesLine(f, engine.White),
 		tui.Board{Pieces: f.board, Flipped: f.flipped, ASCII: m.ascii}.String(),
-		stones(engine.Black),
+		stonesLine(f, engine.Black),
 		"",
 		fmt.Sprintf("解: %d/%d手", m.pos, moves),
 		lastMoveLine(f),
 		"",
 		legend(m.ascii),
-		"←/→ 解を追う  n/p 次/前の問題  q 終了",
+		"←/→ 解を追う  c 挑戦する  n/p 次/前の問題  q 終了",
 	}, "\n"))
 	v.AltScreen = true
 	return v
