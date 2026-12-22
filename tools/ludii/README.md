@@ -11,7 +11,9 @@ LUDII_GAMES=3000 LUDII_SEED=42 go test -timeout 40m ./tools/ludii/
 
 ## Harness.java
 
-`java -cp Ludii-1.3.14.jar:<classes> Harness <lud> <seed> <games>`。1 局 1 行の JSON を標準出力に出す。
+`java -cp Ludii-1.3.14.jar:<classes> Harness <lud> <seed> <games>` はランダム対局を打ち、1 局 1 行の JSON を標準出力に出す。
+
+`java -cp Ludii-1.3.14.jar:<classes> Harness <lud> replay <from,to,promote>...` は指定した手順を初期局面から再生し、同じ形式で 1 局を出力する（例 `replay 56,47,false`）。合法でない手があるとき、または手順の途中で終局したときは、エラーで終了する。手順が尽きた時点で終局していなければ、`result` は空になる。
 
 ```json
 {"plies":[{"legal":[[from,to,promote],...],"chosen":[from,to,promote],"board":"...","result":""}],"result":"black"}
@@ -36,3 +38,15 @@ LUDII_GAMES=3000 LUDII_SEED=42 go test -timeout 40m ./tools/ludii/
 
 - 成りの選択（`moveAgain`）の間は、Ludii の `Next` は手を指した側自身を指す。そのため王の消失は成りの選択が終わってから判定される。王を取る・反転させる手でも、成る・成らないの選択は出る。
 - 手数上限の判定は 1 段階目の直後に走る。そのため、上限に達する最後の手には、任意の成りの選択が出ない（強制成りは働く）。
+
+## Ludii との食い違い（仕様）
+
+次の条件をすべて満たす手では、エンジンと Ludii の結果が異なる。エンジンは「王の消失が最優先」を保ち、Ludii に合わせない。
+
+- 手数上限に達する手（既定では 100 手目）である。
+- その手で相手の王を取る、または反転させる。
+- その手は、上限が無ければ成る・成らないを選べる（任意成り）。
+
+エンジンは手を指した側の勝ちにする。Ludii は成りの選択の前に手数上限を判定するので、盤上の駒数で勝敗を決める（手を指した側の駒が多ければ、結果は一致する）。強制成りの手や成れない手では、食い違わない。
+
+突き合わせ（`ludii_test.go` の `allowedDifference`）が許すのは、この条件で Ludii の結果が駒数どおりのときだけで、他の食い違いは失敗する。再現する手順は `engine/testdata/limit_king_capture.txt`（100 手目が後手の角で、白の勝ち。駒数は先手が多いので、Ludii は黒の勝ち）。
