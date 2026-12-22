@@ -41,6 +41,15 @@ func (s *State) Position() string {
 	return b.String()
 }
 
+// WithMoveLimit returns a copy of the state with another move limit, which
+// must be above the number of moves played. A solver given the copy only finds
+// wins that are reached within that limit.
+func (s *State) WithMoveLimit(limit int) *State {
+	c := s.Clone()
+	c.moveLimit = limit
+	return c
+}
+
 // ParsePosition reads a line written by Position and returns a state without
 // history. It checks only the form of the line: nine ranks of nine squares,
 // known pieces, one king for each side, no negative number and fewer moves

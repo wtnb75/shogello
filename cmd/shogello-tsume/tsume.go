@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"shogello/engine"
@@ -150,23 +149,11 @@ func (g *generator) solve(ctx context.Context, s *engine.State) ([]engine.Move, 
 	// mate of the same game with the move limit after n+1 plies: the reply that
 	// reaches the limit ends the game, so it escapes.
 	for n := 1; n < len(r.Moves) && s.Ply()+n+1 < s.MoveLimit(); n += 2 {
-		if q := sv.Solve(ctx, withMoveLimit(s, s.Ply()+n+1)); q.Verdict == mate.Mate {
+		if q := sv.Solve(ctx, s.WithMoveLimit(s.Ply()+n+1)); q.Verdict == mate.Mate {
 			return q.Moves, mate.Mate
 		}
 	}
 	return r.Moves, mate.Mate
-}
-
-// withMoveLimit returns the position s with another move limit, above the number
-// of moves played.
-func withMoveLimit(s *engine.State, limit int) *engine.State {
-	fields := strings.Fields(s.Position())
-	fields[len(fields)-1] = strconv.Itoa(limit)
-	p, err := engine.ParsePosition(strings.Join(fields, " "))
-	if err != nil {
-		panic("tsume: reading a written position: " + err.Error())
-	}
-	return p
 }
 
 // adopt records the problem of the position s after checking it.
