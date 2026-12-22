@@ -1,11 +1,13 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
 	mrand "math/rand"
+	"net"
 	"net/http"
 	"slices"
 	"sync"
@@ -26,6 +28,8 @@ type Config struct {
 	HelloTimeout time.Duration // time from connecting to hello (default 10s)
 	IdleTimeout  time.Duration // time in the queue, or silent outside a game (default 1h)
 	MaxConns     int           // simultaneous connections (default 100)
+
+	closeTimeout time.Duration // time to close a timed out connection (default 5s)
 }
 
 // Server matches clients in pairs and runs their games.
@@ -56,6 +60,9 @@ func New(cfg Config) *Server {
 	}
 	if cfg.MaxConns <= 0 {
 		cfg.MaxConns = 100
+	}
+	if cfg.closeTimeout <= 0 {
+		cfg.closeTimeout = 5 * time.Second
 	}
 	return &Server{cfg: cfg, store: NewStore(cfg.DataDir), rng: mrand.New(mrand.NewSource(time.Now().UnixNano()))}
 }
@@ -96,8 +103,11 @@ const (
 
 type conn struct {
 	ws      *websocket.Conn
+	netConn net.Conn // the TCP connection under ws
 	session string
 	name    string // set by hello
+
+	closeTimeout time.Duration // bounds the close handshake
 
 	out  chan []byte
 	done chan struct{}
@@ -109,8 +119,24 @@ type conn struct {
 	timerGen uint64      // guarded by Server.mu; tells a stopped timer it is stale
 }
 
-func newConn(ws *websocket.Conn) *conn {
-	return &conn{ws: ws, session: randomID(8), out: make(chan []byte, 64), done: make(chan struct{})}
+func newConn(ws *websocket.Conn, netConn net.Conn, closeTimeout time.Duration) *conn {
+	return &conn{
+		ws: ws, netConn: netConn, closeTimeout: closeTimeout,
+		session: randomID(8), out: make(chan []byte, 64), done: make(chan struct{}),
+	}
+}
+
+// hijackRecorder keeps the TCP connection that websocket.Accept takes over, so
+// that it can be dropped without the library.
+type hijackRecorder struct {
+	http.ResponseWriter
+	netConn net.Conn
+}
+
+func (h *hijackRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	netConn, brw, err := http.NewResponseController(h.ResponseWriter).Hijack()
+	h.netConn = netConn
+	return netConn, brw, err
 }
 
 func (c *conn) close() {
@@ -148,7 +174,7 @@ func (c *conn) writeLoop() {
 		select {
 		case data := <-c.out:
 			if data == nil { // queued by kick
-				_ = c.ws.Close(websocket.StatusPolicyViolation, "timed out")
+				c.closeGracefully(websocket.StatusPolicyViolation, "timed out")
 				c.close()
 				return
 			}
@@ -163,6 +189,15 @@ func (c *conn) writeLoop() {
 			return
 		}
 	}
+}
+
+// closeGracefully runs the close handshake and drops the TCP connection if it
+// takes too long: Close can wait for ever on a peer that stops in the middle of
+// a frame, and CloseNow cannot interrupt it.
+func (c *conn) closeGracefully(code websocket.StatusCode, reason string) {
+	t := time.AfterFunc(c.closeTimeout, func() { _ = c.netConn.Close() })
+	defer t.Stop()
+	_ = c.ws.Close(code, reason)
 }
 
 func (c *conn) sendError(code, msg string) { c.send(proto.ErrorMsg{Code: code, Message: msg}) }
@@ -252,12 +287,13 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.release()
-	ws, err := websocket.Accept(w, r, nil)
+	hr := &hijackRecorder{ResponseWriter: w}
+	ws, err := websocket.Accept(hr, r, nil)
 	if err != nil {
 		return
 	}
 	ws.SetReadLimit(64 << 10)
-	c := newConn(ws)
+	c := newConn(ws, hr.netConn, s.cfg.closeTimeout)
 	go c.writeLoop()
 	defer s.onClose(c)
 	s.mu.Lock()
