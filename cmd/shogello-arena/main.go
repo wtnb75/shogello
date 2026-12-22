@@ -24,8 +24,9 @@ import (
 
 // agents are the AIs that --a and --b can select.
 var agents = map[string]func(seed int64) client.Agent{
-	"greedy": func(seed int64) client.Agent { return client.NewGreedyAgent(seed) },
-	"random": func(seed int64) client.Agent { return client.NewRandomAgent(seed) },
+	"alphabeta": func(seed int64) client.Agent { return client.NewAlphaBetaAgent(seed) },
+	"greedy":    func(seed int64) client.Agent { return client.NewGreedyAgent(seed) },
+	"random":    func(seed int64) client.Agent { return client.NewRandomAgent(seed) },
 }
 
 // sprtFlags make the arena run an SPRT when any of them is given.

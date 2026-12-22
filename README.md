@@ -16,7 +16,7 @@ task build                                   # bin/ に 4 つのコマンドを�
 ./bin/shogello-stats --data-dir ./data       # サーバの対局結果を集計する
 ```
 
-`shogello-arena` は AI を `--a`、`--b` で選び（`random` と `greedy`。既定はどちらも `random`）、A の勝率（引き分けは 0.5 勝）、95% 信頼区間（Wilson 区間）、推定レーティング差（Elo、全勝・全敗では ±Inf）を表示する。
+`shogello-arena` は AI を `--a`、`--b` で選び（`random`、`greedy`、`alphabeta`。既定はどちらも `random`）、A の勝率（引き分けは 0.5 勝）、95% 信頼区間（Wilson 区間）、推定レーティング差（Elo、全勝・全敗では ±Inf）を表示する。
 
 `--move-timeout`（例 `1s`。既定 0 = 無制限）は 1 手の持ち時間で、AI に渡す `ctx` の期限になる。期限の後 100ms までに返った手は採用し、それより遅いと時間切れ負けになる。
 
@@ -93,6 +93,12 @@ sum, err := client.MatchOpenings(a, b, openings, client.Options{})
 ```
 
 `client.NewRandomAgent(seed)` は強さの基準用のランダム AI。`client.NewGreedyAgent(seed)` はもう一段上の基準の 1 手読み AI で、即勝ちの手があれば指し、次の 1 手で自分の王が取られる・反転される手を避け（全部そうなら避けない）、指した後の盤上の駒数差（石を含み、持ち石は除く）が最大の手を選ぶ。同点は乱数で選び、同じ seed なら同じように指す。
+
+`client.NewAlphaBetaAgent(seed)` は反復深化のアルファベータ探索の AI。`ctx` の期限まで 1 手ずつ深く読み、期限が来たらそれまでの最善手を返す（勝ち負けを読み切った場合は、期限を待たずに返す）。王を取る・寝返らせる手はどの深さでも即勝ちとして扱う。静止探索と置換表は無い。
+
+- 深さの上限は `MaxDepth` フィールドで指定する。0 以下（既定）の場合、`ctx` に期限があれば期限か手数上限まで読み、期限が無ければ `client.DefaultSearchDepth`（3）手まで読む。
+- 評価値の重みは `Weights` フィールド（`client.EvalWeights`）: 盤上の駒数差（石を含む。`Piece` = 100）、次の 1 手で自分の王が取られる・反転される危険の減点（`KingDanger` = 150）、持ち石の数の差（`Stone` = 50）、盤上の駒の移動先の数の差（`Mobility` = 2）。
+- 手は、駒を取る手、駒数差が増える（反転が多い）手の順に読み、前の深さの最善手を最初に読む。価値が同じで読む順にも差がない手は、乱数で選ぶ。持ち時間が無ければ、同じ seed なら同じように指す。
 
 ## 詰み探索
 
