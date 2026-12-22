@@ -5,6 +5,7 @@ package mate
 import (
 	"context"
 	"math"
+	"slices"
 
 	"shogello/engine"
 )
@@ -66,6 +67,13 @@ type Solver struct {
 // not change state. It returns Unknown if ctx ends or the node limit is reached
 // first.
 func (sv *Solver) Solve(ctx context.Context, state *engine.State) Result {
+	return sv.SolveExcept(ctx, state)
+}
+
+// SolveExcept is Solve for a mate that starts with none of the excluded moves;
+// later moves of the line are not restricted. A NoMate after Solve found a mate
+// shows that only the first move of that line starts one.
+func (sv *Solver) SolveExcept(ctx context.Context, state *engine.State, excluded ...engine.Move) Result {
 	if state.Result() != engine.Ongoing {
 		return Result{Verdict: NoMate}
 	}
@@ -75,6 +83,8 @@ func (sv *Solver) Solve(ctx context.Context, state *engine.State) Result {
 		attacker: state.Turn(),
 		maxNodes: sv.MaxNodes,
 		table:    map[position]entry{},
+		rootPly:  state.Ply(),
+		excluded: excluded,
 	}
 	root := t.position()
 	t.visit(root, infinite, infinite)
@@ -130,6 +140,10 @@ type search struct {
 	nodes    int
 	cutOff   bool
 	table    map[position]entry
+	// excluded are the moves that the attacker may not play at rootPly, the
+	// plies of the solved position. No later node has that number of plies.
+	rootPly  int
+	excluded []engine.Move
 }
 
 func (t *search) position() position {
@@ -243,11 +257,20 @@ func winsBy(m engine.Move) *entry {
 // expandAttack lists the threats of the attacker, or decides the node: it
 // succeeds with a move that wins at once and fails without any threat.
 func (t *search) expandAttack() ([]child, *entry) {
-	if wins := t.state.WinningMoves(); wins != nil {
-		return nil, winsBy(wins[0])
+	var excluded []engine.Move
+	if t.state.Ply() == t.rootPly {
+		excluded = t.excluded
+	}
+	for _, m := range t.state.WinningMoves() {
+		if !slices.Contains(excluded, m) {
+			return nil, winsBy(m)
+		}
 	}
 	var threats []child
 	for _, m := range t.state.Legal() {
+		if slices.Contains(excluded, m) {
+			continue
+		}
 		t.apply(m)
 		result, reason := t.state.Result(), t.state.EndReason()
 		if result == engine.Ongoing && t.state.KingThreatened(t.attacker.Opp()) {
