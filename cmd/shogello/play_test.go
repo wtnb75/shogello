@@ -247,6 +247,59 @@ func TestPlayUndo(t *testing.T) {
 	}
 }
 
+// q and u answer the question of the promotion, so they neither quit nor undo.
+func TestPlayKeysWhileAskingPromotion(t *testing.T) {
+	s, err := engine.ParsePosition("4k4/9/9/S8/9/9/9/9/4K4 b 10 10 0 100")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newPlayModel(firstLegal, "fake", engine.Black, false, s, "")
+	// A turn is played first, so that u has something to take back. The king
+	// moves, and the silver stays where it can promote.
+	king, err := s.ParseMove("５八玉(59)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := enterPlay(m, king)
+	m = answer(t, m, cmd)
+	var mv engine.Move
+	for _, legal := range m.cur().Legal() {
+		if legal.Promote {
+			mv = legal
+			break
+		}
+	}
+	// Stop at the question, which enterPlay would answer.
+	for _, q := range []engine.Square{mv.From, mv.To} {
+		x, y := q.XY()
+		for cx, cy := m.input.Cursor().XY(); cx != x || cy != y; cx, cy = m.input.Cursor().XY() {
+			key := keyUp
+			switch {
+			case cx < x:
+				key = keyRight
+			case cx > x:
+				key = keyLeft
+			case cy < y:
+				key = keyDown
+			}
+			m, _ = sendPlay(m, key)
+		}
+		m, _ = sendPlay(m, keyEnter)
+	}
+	if !m.input.Asking() {
+		t.Fatalf("no question:\n%s", plainPlay(m))
+	}
+	for _, key := range []tea.Msg{keyQ, keyU} {
+		after, cmd := sendPlay(m, key)
+		if cmd != nil || !after.input.Asking() || plies(after) != 2 {
+			t.Errorf("%v did not leave the question:\n%s", key, plainPlay(after))
+		}
+	}
+	if m, _ = sendPlay(m, keyY); plies(m) != 3 {
+		t.Errorf("y did not play the move:\n%s", plainPlay(m))
+	}
+}
+
 func TestPlayUndoBeforeTheFirstMoveOfWhite(t *testing.T) {
 	m, cmd := newPlay(firstLegal, engine.White, 100)
 	// There is nothing to take back, and the search goes on.
