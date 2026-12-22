@@ -2,7 +2,9 @@ package engine
 
 import (
 	"math/rand"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -207,6 +209,37 @@ func TestKingBeatsMoveLimit(t *testing.T) {
 	mustApply(t, s, mv(4, 4, 4, 0))
 	if s.Result() != BlackWin {
 		t.Errorf("result = %v, want black win by king capture even at the move limit", s.Result())
+	}
+}
+
+// The last move of the fixture reaches the move limit, takes the black king and
+// could optionally promote. Ludii counts the pieces here (tools/ludii/README.md);
+// the engine lets the king loss win.
+func TestKingBeatsMoveLimitOnOptionalPromotionMove(t *testing.T) {
+	data, err := os.ReadFile("testdata/limit_king_capture.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewGame(DefaultStones, DefaultMoveLimit)
+	for i, line := range strings.Fields(string(data)) {
+		m, err := s.ParseMove(line)
+		if err != nil {
+			t.Fatalf("move %d: %v", i+1, err)
+		}
+		mustApply(t, s, m)
+	}
+	if s.Ply() != DefaultMoveLimit || s.Result() != WhiteWin || s.EndReason() != KingLost {
+		t.Errorf("ply %d, result %v, reason %v; want ply %d, white win by king loss",
+			s.Ply(), s.Result(), s.EndReason(), DefaultMoveLimit)
+	}
+	var n [2]int
+	for q := Square(0); q < NumSq; q++ {
+		if p := s.At(q); p.Kind != NoPiece {
+			n[p.Owner]++
+		}
+	}
+	if n[Black] <= n[White] {
+		t.Errorf("pieces black %d, white %d: counting them must not give white the win", n[Black], n[White])
 	}
 }
 

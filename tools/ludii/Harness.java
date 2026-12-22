@@ -8,13 +8,17 @@ import other.trial.Trial;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
 /**
- * Plays random Shogello games in Ludii and prints one JSON object per game.
+ * Plays Shogello games in Ludii and prints one JSON object per game.
  *
- * Usage: java -cp Ludii-1.3.14.jar:tools/ludii Harness &lt;lud-path&gt; &lt;seed&gt; &lt;games&gt;
+ * Usage: java -cp Ludii-1.3.14.jar:tools/ludii Harness <lud-path> <seed> <games>
+ *        java -cp Ludii-1.3.14.jar:tools/ludii Harness <lud-path> replay <from,to,promote>...
+ *
+ * The first form plays random games, the second one game with the given moves.
  *
  * Squares are Go squares (y*9+x, y=0 at the top); a stone drop has from = -1.
  * Ludii's two-stage turn (move, then Promote/Pass) is collapsed into one move.
@@ -151,41 +155,71 @@ public class Harness {
         return "[" + n.from + "," + n.to + "," + n.promote + "]";
     }
 
+    /** Chooses the next move of a game, or returns null to stop playing. */
+    interface Picker {
+        Norm pick(List<Norm> legal, int ply);
+    }
+
+    /** Plays one game with the moves of the picker and returns its JSON line. */
+    static String play(Game g, Picker picker) {
+        Trial t = new Trial(g);
+        Context c = new Context(g, t);
+        g.start(c);
+        StringBuilder sb = new StringBuilder("{\"plies\":[");
+        for (int ply = 0; !t.over(); ply++) {
+            List<Norm> legal = normalize(g, c);
+            if (legal.isEmpty()) throw new IllegalStateException("no legal moves but game not over");
+            Norm pick = picker.pick(legal, ply);
+            if (pick == null) break;
+            g.apply(c, pick.first);
+            if (pick.second != null) g.apply(c, pick.second);
+
+            if (ply > 0) sb.append(',');
+            sb.append("{\"legal\":[");
+            for (int i = 0; i < legal.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append(moveJson(legal.get(i)));
+            }
+            sb.append("],\"chosen\":").append(moveJson(pick));
+            sb.append(",\"board\":\"").append(board(c)).append('|')
+              .append(stonesInHand(c, 1)).append(',').append(stonesInHand(c, 2)).append('"');
+            sb.append(",\"result\":\"").append(result(c)).append("\"}");
+        }
+        sb.append("],\"result\":\"").append(result(c)).append("\"}");
+        return sb.toString();
+    }
+
+    /** Picks moves[ply], which must be legal; stops after the last one. */
+    static Picker scripted(String[] moves, int[] played) {
+        return (legal, ply) -> {
+            if (ply >= moves.length) return null;
+            for (Norm n : legal) {
+                if ((n.from + "," + n.to + "," + n.promote).equals(moves[ply])) {
+                    played[0]++;
+                    return n;
+                }
+            }
+            throw new IllegalStateException("illegal move " + moves[ply] + " at ply " + (ply + 1));
+        };
+    }
+
     public static void main(String[] args) {
         Game g = GameLoader.loadGameFromFile(new File(args[0]));
+        if (args[1].equals("replay")) {
+            String[] moves = Arrays.copyOfRange(args, 2, args.length);
+            int[] played = {0};
+            String line = play(g, scripted(moves, played));
+            if (played[0] < moves.length) {
+                throw new IllegalStateException("game over after " + played[0] + " of " + moves.length + " moves");
+            }
+            System.out.println(line);
+            return;
+        }
         long seed = Long.parseLong(args[1]);
         int games = Integer.parseInt(args[2]);
         Random rng = new Random(seed);
-        StringBuilder sb = new StringBuilder();
-
         for (int gi = 0; gi < games; gi++) {
-            Trial t = new Trial(g);
-            Context c = new Context(g, t);
-            g.start(c);
-            sb.setLength(0);
-            sb.append("{\"plies\":[");
-            boolean first = true;
-            while (!t.over()) {
-                List<Norm> legal = normalize(g, c);
-                if (legal.isEmpty()) throw new IllegalStateException("no legal moves but game not over");
-                Norm pick = legal.get(rng.nextInt(legal.size()));
-                g.apply(c, pick.first);
-                if (pick.second != null) g.apply(c, pick.second);
-
-                if (!first) sb.append(',');
-                first = false;
-                sb.append("{\"legal\":[");
-                for (int i = 0; i < legal.size(); i++) {
-                    if (i > 0) sb.append(',');
-                    sb.append(moveJson(legal.get(i)));
-                }
-                sb.append("],\"chosen\":").append(moveJson(pick));
-                sb.append(",\"board\":\"").append(board(c)).append('|')
-                  .append(stonesInHand(c, 1)).append(',').append(stonesInHand(c, 2)).append('"');
-                sb.append(",\"result\":\"").append(result(c)).append("\"}");
-            }
-            sb.append("],\"result\":\"").append(result(c)).append("\"}");
-            System.out.println(sb);
+            System.out.println(play(g, (legal, ply) -> legal.get(rng.nextInt(legal.size()))));
         }
     }
 }
