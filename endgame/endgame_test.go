@@ -43,8 +43,8 @@ func solve(t *testing.T, sv *endgame.Solver, s *engine.State) endgame.Result {
 }
 
 // outcome is the value of an ended game for c, computed from the public state:
-// the piece difference at the move limit, or endgame.Decisive for a game that
-// ended earlier.
+// the piece difference for a game decided by the move limit, or
+// endgame.Decisive for one decided by a lost king or for want of a legal move.
 func outcome(s *engine.State, c engine.Color) int {
 	if s.EndReason() != engine.MoveLimitReached {
 		if (s.Result() == engine.BlackWin) == (c == engine.Black) {
@@ -136,7 +136,7 @@ func TestSmallPositions(t *testing.T) {
 		{"take the bishop on the last move", 3, "７六歩(77) ３四歩(33)", endgame.Win, 1, 1},
 		// The first move of each side can neither take nor flip a piece.
 		{"the first two moves", 2, "", endgame.Draw, 0, 2},
-		// The stone on 97 flips the horse on 88 against the silver on 79: from 19
+		// The stone on 97 flips the bishop on 88 against the silver on 79: from 19
 		// pieces against 20 to 21 against 19.
 		{"drop a stone", 5, "７六歩(77) ３四歩(33) ９六歩(97) ８八角(22)", endgame.Win, 2, 1},
 		// The line of mate3 takes the king.
@@ -161,7 +161,8 @@ func TestSmallPositions(t *testing.T) {
 	}
 }
 
-// A game that ended before the move limit is decisive whatever the pieces.
+// A game that ended by a lost king, here on the move that reaches the move
+// limit, is decisive whatever the pieces.
 func TestKingLost(t *testing.T) {
 	s := replay(t, 11, mate3)
 	for _, m := range solve(t, &endgame.Solver{}, s).Moves {

@@ -53,9 +53,10 @@ const (
 	// DefaultMaxPlies is the number of plies left up to which a Solver searches
 	// unless MaxPlies says otherwise.
 	DefaultMaxPlies = 6
-	// Decisive is the margin of a game that ends before the move limit, by a
-	// lost king or for want of a legal move. It is larger than every piece
-	// difference; a loss of that kind has the margin -Decisive.
+	// Decisive is the margin of a game that ends by a lost king, also on the
+	// move that reaches the move limit, or for want of a legal move before the
+	// limit. It is larger than every piece difference; a loss of that kind has
+	// the margin -Decisive.
 	Decisive = engine.NumSq + 1
 )
 

@@ -117,7 +117,7 @@ r := (&endgame.Solver{Mode: endgame.MaxMargin, MaxNodes: 1000000}).Solve(ctx, st
 ```
 
 - 目的（`Mode`）は、勝敗だけを調べる `endgame.WinLoss`（既定、こちらが速い）と、盤上の駒数差（石を含み、持ち石は除く）を最大にする `endgame.MaxMargin` の 2 つ。
-- `MaxMargin` の `r.Margin` は終局時の駒数差。手数上限より前に王の消失か手なし負けで終わる場合は `±endgame.Decisive`（どの駒数差よりも優先する）。`WinLoss` では 0。
+- `MaxMargin` の `r.Margin` は終局時の駒数差。王の消失（手数上限に達する手で王を取る場合も含む）か、手数上限より前の手なし負けで終わる場合は `±endgame.Decisive`（どの駒数差よりも優先する）。`WinLoss` では 0。
 - 残りの手数が `MaxPlies`（0 は既定の `endgame.DefaultMaxPlies` = 6）を超える局面、節点数の上限（`MaxNodes`、0 は無制限）、`ctx` の打ち切りでは `Unknown`。途中までの最善手は返さない。
 - 終局した局面では、手番の側から見たその結果を返し、`r.Moves` は空。
 - 結果が同じ手の中では、負ける側が長く粘る手を選ぶとは限らない。
