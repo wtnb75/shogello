@@ -71,19 +71,35 @@ func (a *GreedyAgent) Choose(ctx context.Context, state *engine.State, legal []e
 func scoreFor(s *engine.State, me engine.Color) moveScore {
 	score := moveScore{rank: kingSafe}
 	switch r := s.Result(); {
-	case r == engine.BlackWin && me == engine.Black, r == engine.WhiteWin && me == engine.White:
+	case r == winResult(me):
 		score.rank = winsNow
 	case s.KingThreatened(me):
 		score.rank = kingExposed
 	}
+	score.diff = pieceDiff(s, me)
+	return score
+}
+
+// winResult is the result of a game that c has won.
+func winResult(c engine.Color) engine.Result {
+	if c == engine.White {
+		return engine.WhiteWin
+	}
+	return engine.BlackWin
+}
+
+// pieceDiff is the number of pieces on the board of c minus the opponent's,
+// stones included.
+func pieceDiff(s *engine.State, c engine.Color) int {
+	n := 0
 	for q := engine.Square(0); q < engine.NumSq; q++ {
 		switch p := s.At(q); {
 		case p.Kind == engine.NoPiece:
-		case p.Owner == me:
-			score.diff++
+		case p.Owner == c:
+			n++
 		default:
-			score.diff--
+			n--
 		}
 	}
-	return score
+	return n
 }
