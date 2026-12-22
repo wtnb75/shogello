@@ -12,8 +12,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"shogello/client"
+	"shogello/engine"
 	"shogello/kifu"
 )
 
@@ -45,6 +47,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.Float64Var(&sprt.Alpha, "alpha", 0.05, "SPRT: false positive rate; setting it runs an SPRT")
 	fs.Float64Var(&sprt.Beta, "beta", 0.05, "SPRT: false negative rate; setting it runs an SPRT")
 	fs.IntVar(&sprt.MaxGames, "max-games", 1000, "SPRT: give up after this many games; setting it runs an SPRT")
+	kifuDir := fs.String("kifu-dir", "", "write the record of every game to this directory")
 	verify := fs.String("verify", "", "instead of playing, parse every .kifu file in this directory")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -62,13 +65,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if *verify != "" {
 		return verifyDir(*verify, stdout, stderr)
 	}
-	useSPRT, gamesSet := false, false
+	useSPRT, gamesSet, kifuDirSet := false, false, false
 	fs.Visit(func(f *flag.Flag) {
 		useSPRT = useSPRT || sprtFlags[f.Name]
 		gamesSet = gamesSet || f.Name == "games"
+		kifuDirSet = kifuDirSet || f.Name == "kifu-dir"
 	})
 	if useSPRT && gamesSet {
 		printf(stderr, "error: --games cannot be used with the SPRT flags; use --max-games\n")
+		return 2
+	}
+	// An empty value would silently play without writing any record.
+	if kifuDirSet && *kifuDir == "" {
+		printf(stderr, "error: --kifu-dir must not be empty\n")
 		return 2
 	}
 	newA, newB := agents[*nameA], agents[*nameB]
@@ -78,8 +87,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	a, b := newA(*seed), newB(*seed+1)
 
+	var opt client.Options
+	if *kifuDir != "" {
+		onGame, err := kifuWriter(*kifuDir, *nameA, *nameB, time.Now())
+		if err != nil {
+			printf(stderr, "error: kifu: %v\n", err)
+			return 1
+		}
+		opt.OnGame = onGame
+	}
+
 	if !useSPRT {
-		sum, err := client.Match(a, b, *games, client.Options{})
+		sum, err := client.Match(a, b, *games, opt)
 		if err != nil {
 			printf(stderr, "error: %v\n", err)
 			return 1
@@ -87,7 +106,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		report(stdout, *nameA, *nameB, sum)
 		return 0
 	}
-	res, err := client.MatchSPRT(a, b, sprt, client.Options{})
+	res, err := client.MatchSPRT(a, b, sprt, opt)
 	if err != nil {
 		printf(stderr, "error: %v\n", err)
 		return 1
@@ -105,6 +124,27 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	printf(stdout, "SPRT: LLR %.2f (bounds %.2f, %.2f): %s\n", res.LLR, lower, upper, verdict)
 	return 0
+}
+
+// kifuWriter creates dir and returns a callback that writes the record of each
+// game to it. The file names carry the start time of the run and the game number,
+// so they sort in game order and a later run does not overwrite them.
+func kifuWriter(dir, nameA, nameB string, start time.Time) (func(client.MatchGame) error, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	prefix := start.UTC().Format("20060102-150405.000000")
+	return func(g client.MatchGame) error {
+		h := kifu.Header{Stones: engine.DefaultStones, MoveLimit: engine.DefaultMoveLimit, Black: nameA, White: nameB}
+		if !g.ABlack {
+			h.Black, h.White = nameB, nameA
+		}
+		path := filepath.Join(dir, fmt.Sprintf("%s-%06d.kifu", prefix, g.Number))
+		if err := os.WriteFile(path, []byte(kifu.Write(h, g.Result.Moves, g.Result.Result)), 0o644); err != nil {
+			return fmt.Errorf("kifu: %w", err)
+		}
+		return nil
+	}, nil
 }
 
 // report prints the results of a match and the strength of agent A.

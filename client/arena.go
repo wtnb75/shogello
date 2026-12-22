@@ -28,6 +28,16 @@ type Options struct {
 	Stones      int
 	MoveLimit   int
 	MoveTimeout time.Duration
+	// OnGame, if set, is called by Match and MatchSPRT after each game, in
+	// order. An error stops the match. Play ignores it.
+	OnGame func(MatchGame) error
+}
+
+// MatchGame is one finished game of a match.
+type MatchGame struct {
+	Number int  // from 1
+	ABlack bool // agent a moved first
+	Result GameResult
 }
 
 func (o Options) withDefaults() Options {
@@ -125,7 +135,7 @@ func Match(a, b Agent, games int, opt Options) (Summary, error) {
 }
 
 // playMatchGame plays game i (from 0) of a match, a moving first in even games,
-// and adds its result to sum.
+// adds its result to sum and reports it to opt.OnGame.
 func playMatchGame(a, b Agent, i int, opt Options, sum *Summary) error {
 	aBlack := i%2 == 0
 	black, white := a, b
@@ -143,6 +153,11 @@ func playMatchGame(a, b Agent, i int, opt Options, sum *Summary) error {
 		sum.AWins++
 	default:
 		sum.BWins++
+	}
+	if opt.OnGame != nil {
+		if err := opt.OnGame(MatchGame{Number: i + 1, ABlack: aBlack, Result: res}); err != nil {
+			return fmt.Errorf("game %d: %w", i+1, err)
+		}
 	}
 	return nil
 }
