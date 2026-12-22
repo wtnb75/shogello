@@ -26,6 +26,7 @@ import (
 var agents = map[string]func(seed int64) client.Agent{
 	"alphabeta": func(seed int64) client.Agent { return client.NewAlphaBetaAgent(seed) },
 	"greedy":    func(seed int64) client.Agent { return client.NewGreedyAgent(seed) },
+	"mcts":      func(seed int64) client.Agent { return client.NewMCTSAgent(seed) },
 	"random":    func(seed int64) client.Agent { return client.NewRandomAgent(seed) },
 }
 

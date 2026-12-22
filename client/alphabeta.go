@@ -88,7 +88,7 @@ func (a *AlphaBetaAgent) search(ctx context.Context, state *engine.State, legal 
 	for depth := 1; depth <= maxDepth; depth++ {
 		alpha, found := -winScore-1, -1
 		for i, m := range moves {
-			s.apply(m)
+			mustPlay(s.state, m)
 			v := -s.negamax(depth-1, -winScore-1, -alpha)
 			state.Undo()
 			if s.aborted {
@@ -145,7 +145,7 @@ func (s *alphaBeta) negamax(depth, alpha, beta int) int {
 	s.order(moves)
 	best := -winScore - 1
 	for _, m := range moves {
-		s.apply(m)
+		mustPlay(s.state, m)
 		v := -s.negamax(depth-1, -beta, -alpha)
 		s.state.Undo()
 		if s.aborted {
@@ -175,20 +175,13 @@ func (s *alphaBeta) order(moves []engine.Move) {
 		if s.state.At(m.To).Kind != engine.NoPiece {
 			rank = 4 * engine.NumSq // above every piece difference
 		}
-		s.apply(m)
+		mustPlay(s.state, m)
 		list[i] = ranked{m, rank + pieceDiff(s.state, me)}
 		s.state.Undo()
 	}
 	slices.SortStableFunc(list, func(a, b ranked) int { return cmp.Compare(b.rank, a.rank) })
 	for i, r := range list {
 		moves[i] = r.move
-	}
-}
-
-// apply plays a move that is known to be legal.
-func (s *alphaBeta) apply(m engine.Move) {
-	if err := s.state.Apply(m); err != nil {
-		panic("client: " + err.Error())
 	}
 }
 
