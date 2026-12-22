@@ -48,7 +48,8 @@ func TestRunErrors(t *testing.T) {
 		want string
 	}{
 		{"illegal move", []string{writeFile(t, "７六歩(77)\n７六歩(77)")}, "line 2 (move 2): "},
-		{"bad heading", []string{writeFile(t, "# 持ち石:\x1b[2J 手数上限:1")}, "line 1: "},
+		{"unreachable square", []string{writeFile(t, "１ ７五歩(77)")}, `line 1 (move 1): illegal move "７五歩(77)"`},
+		{"bad heading",[]string{writeFile(t, "# 持ち石:\x1b[2J 手数上限:1")}, "line 1: "},
 		{"missing file", []string{filepath.Join(t.TempDir(), "none")}, "none"},
 		{"no argument", nil, "usage"},
 		{"two files", []string{"a", "b"}, "usage"},

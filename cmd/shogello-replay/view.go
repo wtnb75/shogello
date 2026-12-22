@@ -106,7 +106,8 @@ func (m model) board() string {
 func (m model) View() tea.View {
 	f := &m.frames[m.pos]
 	player := func(c engine.Color, name string) string {
-		return fmt.Sprintf("%s: %s  持ち石 %d", sideNames[c], name, f.stones[c])
+		// The name comes last: a long one is cut at the edge of the terminal.
+		return fmt.Sprintf("%s: 持ち石 %d  %s", sideNames[c], f.stones[c], name)
 	}
 	last := "なし"
 	if m.pos > 0 {

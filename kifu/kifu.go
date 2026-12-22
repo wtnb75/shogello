@@ -219,12 +219,15 @@ func Parse(text string) (*engine.State, Header, []engine.Move, error) {
 			if state.Result() != engine.Ongoing {
 				return fail("move after the game ended")
 			}
-			m, err := state.ParseMove(canonical(moveText(line)))
+			text := canonical(moveText(line))
+			m, err := state.ParseMove(text)
 			if err != nil {
 				return fail(err.Error())
 			}
+			// The game is not over, so Apply only rejects an illegal move. Its
+			// message shows square indexes; quote the move of the record instead.
 			if err := state.Apply(m); err != nil {
-				return fail(err.Error())
+				return fail(fmt.Sprintf("illegal move %q", text))
 			}
 			moves = append(moves, m)
 		}

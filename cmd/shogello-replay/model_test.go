@@ -212,13 +212,28 @@ func TestViewContents(t *testing.T) {
 	}
 	m, _ = send(m, keyEnd)
 	v := plain(m)
-	for _, want := range []string{"v香", " 玉 ", "v石 ", "先手: alice  持ち石 10", "後手: bob  持ち石 9", "手番: 先手", "手数: 4/4", "直前の手: 後手 ９六石打", "結果: 未決着"} {
+	for _, want := range []string{"v香", " 玉 ", "v石 ", "先手: 持ち石 10  alice", "後手: 持ち石 9  bob", "手番: 先手", "手数: 4/4", "直前の手: 後手 ９六石打", "結果: 未決着"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("missing %q:\n%s", want, v)
 		}
 	}
 	if n := strings.Count(v, "\n"); n >= 24 {
 		t.Errorf("view is %d lines", n+1)
+	}
+}
+
+func TestLongNamesKeepStoneCounts(t *testing.T) {
+	name := strings.Repeat("長", 300)
+	m := load(t, "先手："+name+"\n後手："+name, false)
+	var shown []string // the rows as an 80-column terminal shows them
+	for _, line := range strings.Split(plain(m), "\n") {
+		shown = append(shown, ansi.Truncate(line, 80, ""))
+	}
+	v := strings.Join(shown, "\n")
+	for _, want := range []string{"先手: 持ち石 10", "後手: 持ち石 10"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("missing %q:\n%s", want, v)
+		}
 	}
 }
 
