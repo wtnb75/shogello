@@ -47,6 +47,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	nameB := fs.String("b", "random", "agent B: "+available)
 	games := fs.Int("games", 100, "games to play (fixed length; cannot be combined with the SPRT flags)")
 	seed := fs.Int64("seed", 1, "random seed")
+	moveTimeout := fs.Duration("move-timeout", 0, "time for each move, e.g. 1s; a move up to 100ms late still counts (0: no limit)")
 	var sprt client.SPRT
 	fs.Float64Var(&sprt.Elo0, "elo0", 0, "SPRT: Elo difference A - B under H0; setting it runs an SPRT")
 	fs.Float64Var(&sprt.Elo1, "elo1", 50, "SPRT: Elo difference A - B under H1 (above elo0); setting it runs an SPRT")
@@ -133,6 +134,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printf(stderr, "error: --games cannot be used with the SPRT flags; use --max-games\n")
 		return 2
 	}
+	if *moveTimeout < 0 {
+		printf(stderr, "error: --move-timeout must not be negative\n")
+		return 2
+	}
 	newA, newB := agents[*nameA], agents[*nameB]
 	if newA == nil || newB == nil {
 		printf(stderr, "error: unknown agent (--a %q, --b %q); available: %s\n", *nameA, *nameB, available)
@@ -149,7 +154,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	var opt client.Options
+	opt := client.Options{MoveTimeout: *moveTimeout}
 	if *kifuDir != "" {
 		onGame, err := kifuWriter(*kifuDir, *nameA, *nameB, time.Now())
 		if err != nil {

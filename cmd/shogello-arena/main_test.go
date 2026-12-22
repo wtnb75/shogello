@@ -24,6 +24,7 @@ func TestRunShowsStrength(t *testing.T) {
 			[]string{"H0 accepted: the results favor elo0 = 0 over elo1 = 800"}},
 		{[]string{"--alpha", "0.1", "--beta", "0.1", "--max-games", "2"}, []string{"SPRT", "(of 2)"}},
 		{[]string{"--a", "greedy", "--games", "2"}, []string{"A: greedy, B: random\n", "(of 2)"}},
+		{[]string{"--move-timeout", "1s", "--games", "2"}, []string{"(of 2)"}},
 	}
 	for _, c := range cases {
 		var out, errOut strings.Builder
@@ -53,6 +54,9 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{"--max-games", "-1"},
 		{"--games", "10", "--max-games", "20"},
 		{"--games", "2", "--kifu-dir", ""},
+		{"--games", "2", "--move-timeout", "-1s"},
+		{"--games", "2", "--move-timeout", "1"},
+		{"--gen-openings", filepath.Join(t.TempDir(), "o.txt"), "--move-timeout", "1s"},
 	}
 	for _, args := range cases {
 		var out, errOut strings.Builder
