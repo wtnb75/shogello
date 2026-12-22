@@ -33,15 +33,24 @@ func Write(h Header, moves []string, res engine.Result) string {
 	for i, m := range moves {
 		fmt.Fprintf(&sb, "\n%4d %s", i+1, m)
 	}
-	switch res {
-	case engine.BlackWin:
-		fmt.Fprintf(&sb, "\nまで%d手で先手の勝ち", len(moves))
-	case engine.WhiteWin:
-		fmt.Fprintf(&sb, "\nまで%d手で後手の勝ち", len(moves))
-	case engine.Draw:
-		fmt.Fprintf(&sb, "\nまで%d手で引き分け", len(moves))
+	if line := FormatResult(res, len(moves)); line != "" {
+		sb.WriteString("\n" + line)
 	}
 	return sb.String()
+}
+
+// FormatResult returns the result line of a game that ended with res after plies
+// moves, or "" while it is going on.
+func FormatResult(res engine.Result, plies int) string {
+	switch res {
+	case engine.BlackWin:
+		return fmt.Sprintf("まで%d手で先手の勝ち", plies)
+	case engine.WhiteWin:
+		return fmt.Sprintf("まで%d手で後手の勝ち", plies)
+	case engine.Draw:
+		return fmt.Sprintf("まで%d手で引き分け", plies)
+	}
+	return ""
 }
 
 func oneLine(s string) string {
@@ -210,12 +219,15 @@ func Parse(text string) (*engine.State, Header, []engine.Move, error) {
 			if state.Result() != engine.Ongoing {
 				return fail("move after the game ended")
 			}
-			m, err := state.ParseMove(canonical(moveText(line)))
+			text := canonical(moveText(line))
+			m, err := state.ParseMove(text)
 			if err != nil {
 				return fail(err.Error())
 			}
+			// The game is not over, so Apply only rejects an illegal move. Its
+			// message shows square indexes; quote the move of the record instead.
 			if err := state.Apply(m); err != nil {
-				return fail(err.Error())
+				return fail(fmt.Sprintf("illegal move %q", text))
 			}
 			moves = append(moves, m)
 		}
@@ -233,4 +245,18 @@ func rawName(raw string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(r[3:]))
+}
+
+// ResultLine returns the last "まで…" line of a record as written, or "" if there
+// is none. Parse ignores that line, but it is the only trace of a result that the
+// board does not show, such as a loss by timeout or by an illegal move.
+func ResultLine(text string) string {
+	lines := strings.Split(text, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[i]), "\ufeff"))
+		if strings.HasPrefix(line, "まで") {
+			return line
+		}
+	}
+	return ""
 }

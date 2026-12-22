@@ -1,0 +1,74 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+func writeFile(t *testing.T, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "game.kifu")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestRun(t *testing.T) {
+	var got []model
+	start := func(m tea.Model) error {
+		got = append(got, m.(model))
+		return nil
+	}
+	path := writeFile(t, flipKifu)
+	var stderr strings.Builder
+	for _, args := range [][]string{{path}, {"--ascii", path}} {
+		if code := run(args, &stderr, start); code != 0 {
+			t.Fatalf("%v: code %d: %s", args, code, stderr.String())
+		}
+	}
+	if len(got) != 2 || got[0].ascii || !got[1].ascii {
+		t.Fatalf("models %v", got)
+	}
+}
+
+func TestRunErrors(t *testing.T) {
+	start := func(tea.Model) error {
+		t.Error("started")
+		return nil
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"illegal move", []string{writeFile(t, "７六歩(77)\n７六歩(77)")}, "line 2 (move 2): "},
+		{"unreachable square", []string{writeFile(t, "１ ７五歩(77)")}, `line 1 (move 1): illegal move "７五歩(77)"`},
+		{"bad heading",[]string{writeFile(t, "# 持ち石:\x1b[2J 手数上限:1")}, "line 1: "},
+		{"missing file", []string{filepath.Join(t.TempDir(), "none")}, "none"},
+		{"no argument", nil, "usage"},
+		{"two files", []string{"a", "b"}, "usage"},
+		{"unknown flag", []string{"--nope"}, "nope"},
+	} {
+		var stderr strings.Builder
+		if code := run(tc.args, &stderr, start); code == 0 {
+			t.Errorf("%s: code 0", tc.name)
+		}
+		if got := stderr.String(); !strings.Contains(got, tc.want) || strings.Contains(got, "\x1b") {
+			t.Errorf("%s: stderr %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestRunProgramError(t *testing.T) {
+	var stderr strings.Builder
+	code := run([]string{writeFile(t, flipKifu)}, &stderr, func(tea.Model) error { return errors.New("no terminal") })
+	if code != 1 || !strings.Contains(stderr.String(), "no terminal") {
+		t.Fatalf("code %d, stderr %q", code, stderr.String())
+	}
+}
