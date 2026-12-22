@@ -218,6 +218,19 @@ func TestTsumeInvalidFile(t *testing.T) {
 	}
 }
 
+func TestTsumeLongErrorCapped(t *testing.T) {
+	long := strings.Repeat("a", 600)
+	line := strings.Replace(mate3Black, "６一石打", "６一"+long, 1)
+	var stderr strings.Builder
+	if code := run([]string{"tsume", writeFile(t, line)}, &stderr, nil); code != 1 {
+		t.Fatalf("code %d", code)
+	}
+	got := stderr.String()
+	if !strings.Contains(got, "line 1: move 2 of the solution: ") || strings.Contains(got, long[:200]) {
+		t.Errorf("stderr %q", got)
+	}
+}
+
 func TestTsumeControlCharactersRemoved(t *testing.T) {
 	line := strings.Replace(mate3Black, `"a.kifu"`, `"a\u001b]0;x\u0007\u001b[2J\n\u202eb.kifu"`, 1)
 	v := loadTsume(t, line).View().Content

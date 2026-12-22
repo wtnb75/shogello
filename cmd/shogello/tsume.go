@@ -37,7 +37,7 @@ func newTsumeModel(text string, ascii bool) (tsumeModel, error) {
 	for i, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
 		p, err := readProblem(line)
 		if err != nil {
-			return tsumeModel{}, fmt.Errorf("line %d: %w", i+1, err)
+			return tsumeModel{}, fmt.Errorf("line %d: %.200v", i+1, err)
 		}
 		problems = append(problems, p)
 	}
