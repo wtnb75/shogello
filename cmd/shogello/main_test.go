@@ -22,7 +22,7 @@ func writeFile(t *testing.T, text string) string {
 func TestRun(t *testing.T) {
 	var got []model
 	start := func(m tea.Model) error {
-		got = append(got, m.(model))
+		got = append(got, m.(reviewModel).model)
 		return nil
 	}
 	path := writeFile(t, flipKifu)
@@ -54,6 +54,7 @@ func TestRunErrors(t *testing.T) {
 		{"no argument", nil, "usage"},
 		{"two files", []string{"a", "b"}, "usage"},
 		{"unknown flag", []string{"--nope"}, "nope"},
+		{"unknown AI", []string{"--ai", "nope", writeFile(t, flipKifu)}, `unknown AI "nope"`},
 	} {
 		var stderr strings.Builder
 		args := append([]string{"replay"}, tc.args...)
@@ -90,6 +91,7 @@ func TestUsageErrors(t *testing.T) {
 		{"replay", "--ascii"},
 		{"replay", path, path},
 		{"replay", "--nope", path},
+		{"replay", "--ai", "nope", path},
 		{"tsume"},
 		{"tsume", path, path},
 		{"tsume", "--nope", path},

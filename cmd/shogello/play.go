@@ -331,18 +331,14 @@ func (m *playModel) status() string {
 func (m playModel) View() tea.View {
 	f := &m.frames[len(m.frames)-1]
 	plies := len(m.frames) - 1
-	player := func(c engine.Color, name string) string {
-		// The name comes last: a long one is cut at the edge of the terminal.
-		return stonesLine(f, c) + "  " + name
-	}
 	result := ""
 	if m.over() {
 		result = "結果: " + kifu.FormatResult(m.cur().Result(), plies)
 	}
 	v := tea.NewView(strings.Join([]string{
-		player(engine.White, m.header.White),
+		playerLine(f, engine.White, m.header.White),
 		m.input.Board(),
-		player(engine.Black, m.header.Black),
+		playerLine(f, engine.Black, m.header.Black),
 		fmt.Sprintf("手数: %d/%d", plies, m.header.MoveLimit),
 		lastMoveLine(f),
 		m.status(),
