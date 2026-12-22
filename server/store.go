@@ -54,7 +54,7 @@ func (s *Store) Save(h kifu.Header, moves []string, res engine.Result, rec Recor
 	}
 	name := rec.Time.UTC().Format("20060102-150405") + "-" + rec.Game + ".kifu"
 	path := filepath.Join(kifuDir, name)
-	if err := writeFileAtomic(path, []byte(kifu.Write(h, moves, res))); err != nil {
+	if err := writeFileAtomic(path, []byte(kifu.WriteEnded(h, moves, res, rec.Reason))); err != nil {
 		return "", err
 	}
 

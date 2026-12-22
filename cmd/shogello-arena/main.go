@@ -267,7 +267,7 @@ func kifuWriter(dir, nameA, nameB string, start time.Time) (func(client.MatchGam
 			h.Black, h.White = nameB, nameA
 		}
 		path := filepath.Join(dir, fmt.Sprintf("%s-%06d.kifu", prefix, g.Number))
-		if err := os.WriteFile(path, []byte(kifu.Write(h, g.Result.Moves, g.Result.Result)), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(kifu.WriteEnded(h, g.Result.Moves, g.Result.Result, g.Result.Reason)), 0o644); err != nil {
 			return fmt.Errorf("kifu: %w", err)
 		}
 		return nil
@@ -278,6 +278,12 @@ func kifuWriter(dir, nameA, nameB string, start time.Time) (func(client.MatchGam
 func report(w io.Writer, nameA, nameB string, sum client.Summary) {
 	printf(w, "A: %s, B: %s\n", nameA, nameB)
 	printf(w, "A wins %d, B wins %d, draws %d (of %d)\n", sum.AWins, sum.BWins, sum.Draws, sum.Games())
+	if sum.ATimeouts+sum.BTimeouts > 0 {
+		printf(w, "timeout losses: A %d, B %d\n", sum.ATimeouts, sum.BTimeouts)
+	}
+	if sum.AIllegal+sum.BIllegal > 0 {
+		printf(w, "illegal move losses: A %d, B %d\n", sum.AIllegal, sum.BIllegal)
+	}
 	lo, hi := sum.Wilson95()
 	printf(w, "A score %.1f%% (95%% CI %.1f%% - %.1f%%), Elo diff %+.1f\n",
 		100*sum.Score(), 100*lo, 100*hi, sum.Elo())

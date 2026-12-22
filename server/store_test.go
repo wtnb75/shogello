@@ -83,14 +83,15 @@ func TestSaveWritesKifuAndRecord(t *testing.T) {
 
 func TestSaveAbnormalEndings(t *testing.T) {
 	st := NewStore(filepath.Join(t.TempDir(), "d"))
+	lines := map[string]string{"illegal_move": "反則", "timeout": "時間切れ", "disconnect": "切断"}
 	for i, reason := range []string{"illegal_move", "timeout", "disconnect"} {
 		path, err := st.Save(testHeader(), testMoves[:2], engine.BlackWin, testRecord(fmt.Sprintf("g%d", i), reason))
 		if err != nil {
 			t.Fatalf("%s: %v", reason, err)
 		}
 		data, _ := os.ReadFile(path)
-		if !strings.HasSuffix(string(data), "まで2手で先手の勝ち") {
-			t.Errorf("%s: kifu must end with the result line, got %q", reason, data)
+		if !strings.HasSuffix(string(data), "まで2手で先手の勝ち\n# 理由："+lines[reason]) {
+			t.Errorf("%s: kifu must end with the result and reason lines, got %q", reason, data)
 		}
 	}
 }
