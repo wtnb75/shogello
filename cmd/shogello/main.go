@@ -1,6 +1,7 @@
 // Command shogello is the terminal interface of shogello. Its subcommand
-// replay shows a game record on the board, move by move, and tsume shows mate
-// problems and their solutions, and lets the user solve them.
+// replay shows a game record on the board, move by move, tsume shows mate
+// problems and their solutions, and lets the user solve them, and play is a
+// game against an AI.
 package main
 
 import (
@@ -25,6 +26,7 @@ const usage = `usage: shogello <command> [arguments]
 commands:
   replay [--ascii] <kifu file>     show a game record move by move
   tsume [--ascii] <problem file>   show and solve mate problems
+  play [flags]                     play against an AI (see play -h)
 `
 
 // run is the command; it returns the exit code. start runs the terminal program.
@@ -42,6 +44,8 @@ func run(args []string, stderr io.Writer, start func(tea.Model) error) int {
 		return runViewer("tsume", "problem file", func(text string, ascii bool) (tea.Model, error) {
 			return newTsumeModel(text, ascii)
 		}, args[1:], stderr, start)
+	case "play":
+		return runPlay(args[1:], stderr, start)
 	case "help", "-h", "-help", "--help":
 		_, _ = fmt.Fprint(stderr, usage)
 		return 0
