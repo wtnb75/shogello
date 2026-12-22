@@ -100,7 +100,7 @@ func TestMatchNeverOverlapsLateAgent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if sum != (Summary{BWins: 4}) {
+		if sum != (Summary{BWins: 4, ATimeouts: 4}) {
 			t.Errorf("summary = %+v, want the late agent to lose all 4 games", sum)
 		}
 		want := slices.Repeat([]string{proto.ReasonTimeout}, 4)

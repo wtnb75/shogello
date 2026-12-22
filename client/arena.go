@@ -196,7 +196,13 @@ func playOpening(s *engine.State, opening []engine.Move) ([]string, error) {
 }
 
 // Summary counts the wins of agent A and agent B in a Match.
-type Summary struct{ AWins, BWins, Draws int }
+type Summary struct {
+	AWins, BWins, Draws int
+	// The games that A or B lost by running out of time or by an illegal move.
+	// They are also counted in the wins of the other one.
+	ATimeouts, BTimeouts int
+	AIllegal, BIllegal   int
+}
 
 // Match plays games games between a and b, swapping colors every game (a is black
 // in the first game), and counts the results.
@@ -234,6 +240,25 @@ func MatchOpenings(a, b Agent, openings [][]engine.Move, opt Options) (Summary, 
 	return sum, nil
 }
 
+// countFault adds the loss of res to the counts of its reason, if it has any.
+func (s *Summary) countFault(res GameResult, aBlack bool) {
+	aLost := (res.Result == engine.WhiteWin) == aBlack
+	var a, b *int
+	switch res.Reason {
+	case proto.ReasonTimeout:
+		a, b = &s.ATimeouts, &s.BTimeouts
+	case proto.ReasonIllegalMove:
+		a, b = &s.AIllegal, &s.BIllegal
+	default:
+		return
+	}
+	if aLost {
+		*a++
+	} else {
+		*b++
+	}
+}
+
 // playMatchGame plays game i (from 0) of a match, a moving first in even games,
 // adds its result to sum and reports it to opt.OnGame.
 func playMatchGame(a, b Agent, i int, opt Options, sum *Summary) error {
@@ -254,6 +279,7 @@ func playMatchGame(a, b Agent, i int, opt Options, sum *Summary) error {
 	default:
 		sum.BWins++
 	}
+	sum.countFault(res, aBlack)
 	if opt.OnGame != nil {
 		if err := opt.OnGame(MatchGame{Number: i + 1, ABlack: aBlack, Result: res}); err != nil {
 			return fmt.Errorf("game %d: %w", i+1, err)

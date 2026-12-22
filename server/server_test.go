@@ -227,7 +227,7 @@ func TestIllegalMoveLoses(t *testing.T) {
 		}
 	}
 	data, _ := os.ReadFile(readRecords(t, ts.dir)[0].KifuPath)
-	if !strings.HasSuffix(string(data), "手数----指手---------\nまで0手で後手の勝ち") {
+	if !strings.HasSuffix(string(data), "手数----指手---------\nまで0手で後手の勝ち\n# 理由：反則") {
 		t.Errorf("an illegal move must not be recorded:\n%s", data)
 	}
 }
@@ -252,6 +252,19 @@ func TestTimeout(t *testing.T) {
 			t.Errorf("end = %+v, want white wins by timeout", end)
 		}
 	}
+	checkReasonLine(t, ts, "# 理由：時間切れ")
+}
+
+// checkReasonLine checks that the record of the only game ends with line.
+func checkReasonLine(t *testing.T, ts *testServer, line string) {
+	t.Helper()
+	data, err := os.ReadFile(readRecords(t, ts.dir)[0].KifuPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(string(data), "\n"+line) {
+		t.Errorf("kifu lacks the line %q:\n%s", line, data)
+	}
 }
 
 func TestDisconnectMidGame(t *testing.T) {
@@ -267,6 +280,7 @@ func TestDisconnectMidGame(t *testing.T) {
 		if recs := readRecords(t, ts.dir); len(recs) != 1 || recs[0].Reason != proto.ReasonDisconnect {
 			t.Errorf("records = %+v", recs)
 		}
+		checkReasonLine(t, ts, "# 理由：切断")
 	})
 	t.Run("waiting player leaves", func(t *testing.T) {
 		ts := newTestServer(t)

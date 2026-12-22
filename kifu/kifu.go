@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"shogello/engine"
+	"shogello/proto"
 )
 
 // Version is the format version written in the heading.
@@ -23,6 +24,21 @@ type Header struct {
 // move numbers. A result line is added only when res is not Ongoing.
 // The text has no trailing newline.
 func Write(h Header, moves []string, res engine.Result) string {
+	return WriteEnded(h, moves, res, "")
+}
+
+// reasonNames are the ends that the board does not show. A record names them in
+// a comment line, which Parse ignores.
+var reasonNames = map[string]string{
+	proto.ReasonTimeout:     "時間切れ",
+	proto.ReasonIllegalMove: "反則",
+	proto.ReasonDisconnect:  "切断",
+}
+
+// WriteEnded is Write for a game that ended for reason, an end reason of package
+// proto. A timeout, an illegal move and a disconnection add a reason line at the
+// end; any other reason adds nothing.
+func WriteEnded(h Header, moves []string, res engine.Result, reason string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "# shogello棋譜 %s\n", Version)
 	fmt.Fprintf(&sb, "# 持ち石：%d　手数上限：%d\n", h.Stones, h.MoveLimit)
@@ -35,6 +51,9 @@ func Write(h Header, moves []string, res engine.Result) string {
 	}
 	if line := FormatResult(res, len(moves)); line != "" {
 		sb.WriteString("\n" + line)
+	}
+	if name, ok := reasonNames[reason]; ok {
+		sb.WriteString("\n# 理由：" + name)
 	}
 	return sb.String()
 }
@@ -248,8 +267,8 @@ func rawName(raw string) string {
 }
 
 // ResultLine returns the last "まで…" line of a record as written, or "" if there
-// is none. Parse ignores that line, but it is the only trace of a result that the
-// board does not show, such as a loss by timeout or by an illegal move.
+// is none. Parse ignores that line, but it is what tells the winner of a game that
+// the board does not decide, such as a loss by timeout or by an illegal move.
 func ResultLine(text string) string {
 	lines := strings.Split(text, "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
