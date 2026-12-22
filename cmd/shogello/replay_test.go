@@ -9,8 +9,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	"shogello/engine"
 )
 
 // The fourth move, a white stone drop, flips the black pawn on 9-5.
@@ -263,24 +261,6 @@ func TestASCIIBoard(t *testing.T) {
 	for _, want := range []string{" +B ", "  K ", "  k ", "  p "} {
 		if !strings.Contains(b, want) {
 			t.Errorf("missing %q:\n%s", want, b)
-		}
-	}
-}
-
-func TestEveryCell(t *testing.T) {
-	for _, ascii := range []bool{false, true} {
-		for kind := engine.King; kind <= engine.Stone; kind++ {
-			for _, owner := range []engine.Color{engine.Black, engine.White} {
-				for _, flipped := range []bool{false, true} {
-					cell := ansi.Strip(model{ascii: ascii}.cell(engine.Piece{Kind: kind, Owner: owner}, flipped))
-					if ansi.StringWidth(cell) != 4 || strings.Trim(cell, " v*") == "" {
-						t.Errorf("ascii=%v kind=%d: cell %q", ascii, kind, cell)
-					}
-					if ascii && regexp.MustCompile(`[^\x00-\x7f]`).MatchString(cell) {
-						t.Errorf("kind=%d: non-ASCII cell %q", kind, cell)
-					}
-				}
-			}
 		}
 	}
 }

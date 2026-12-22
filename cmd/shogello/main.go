@@ -1,4 +1,5 @@
-// Command shogello-replay shows a game record on the board, move by move.
+// Command shogello is the terminal interface of shogello. Its subcommand
+// replay shows a game record on the board, move by move.
 package main
 
 import (
@@ -18,13 +19,35 @@ func main() {
 	}))
 }
 
+const usage = `usage: shogello <command> [arguments]
+
+commands:
+  replay [--ascii] <kifu file>   show a game record move by move
+`
+
 // run is the command; it returns the exit code. start runs the terminal program.
 func run(args []string, stderr io.Writer, start func(tea.Model) error) int {
-	fs := flag.NewFlagSet("shogello-replay", flag.ContinueOnError)
+	if len(args) == 0 {
+		_, _ = fmt.Fprint(stderr, usage)
+		return 2
+	}
+	switch args[0] {
+	case "replay":
+		return runReplay(args[1:], stderr, start)
+	case "help", "-h", "-help", "--help":
+		_, _ = fmt.Fprint(stderr, usage)
+		return 0
+	}
+	_, _ = fmt.Fprintf(stderr, "shogello: unknown command %q\n%s", args[0], usage)
+	return 2
+}
+
+func runReplay(args []string, stderr io.Writer, start func(tea.Model) error) int {
+	fs := flag.NewFlagSet("shogello replay", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	ascii := fs.Bool("ascii", false, "show the pieces as ASCII letters instead of kanji")
 	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "usage: shogello-replay [--ascii] <kifu file>")
+		_, _ = fmt.Fprintln(stderr, "usage: shogello replay [--ascii] <kifu file>")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -40,7 +63,7 @@ func run(args []string, stderr io.Writer, start func(tea.Model) error) int {
 
 	fail := func(err error) int {
 		// The message can quote the record, which comes from other programs.
-		_, _ = fmt.Fprintln(stderr, "shogello-replay:", printable(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "shogello replay:", printable(err.Error()))
 		return 1
 	}
 	path := fs.Arg(0)

@@ -27,7 +27,7 @@ func TestRun(t *testing.T) {
 	}
 	path := writeFile(t, flipKifu)
 	var stderr strings.Builder
-	for _, args := range [][]string{{path}, {"--ascii", path}} {
+	for _, args := range [][]string{{"replay", path}, {"replay", "--ascii", path}} {
 		if code := run(args, &stderr, start); code != 0 {
 			t.Fatalf("%v: code %d: %s", args, code, stderr.String())
 		}
@@ -56,7 +56,8 @@ func TestRunErrors(t *testing.T) {
 		{"unknown flag", []string{"--nope"}, "nope"},
 	} {
 		var stderr strings.Builder
-		if code := run(tc.args, &stderr, start); code == 0 {
+		args := append([]string{"replay"}, tc.args...)
+		if code := run(args, &stderr, start); code == 0 {
 			t.Errorf("%s: code 0", tc.name)
 		}
 		if got := stderr.String(); !strings.Contains(got, tc.want) || strings.Contains(got, "\x1b") {
@@ -67,8 +68,44 @@ func TestRunErrors(t *testing.T) {
 
 func TestRunProgramError(t *testing.T) {
 	var stderr strings.Builder
-	code := run([]string{writeFile(t, flipKifu)}, &stderr, func(tea.Model) error { return errors.New("no terminal") })
+	code := run([]string{"replay", writeFile(t, flipKifu)}, &stderr, func(tea.Model) error { return errors.New("no terminal") })
 	if code != 1 || !strings.Contains(stderr.String(), "no terminal") {
 		t.Fatalf("code %d, stderr %q", code, stderr.String())
+	}
+}
+
+func TestUsageErrors(t *testing.T) {
+	start := func(tea.Model) error {
+		t.Error("started")
+		return nil
+	}
+	path := writeFile(t, flipKifu)
+	for _, args := range [][]string{
+		nil,
+		{"nope"},
+		{"\x1b[2J"},
+		{path},
+		{"--ascii", "replay", path},
+		{"replay"},
+		{"replay", "--ascii"},
+		{"replay", path, path},
+		{"replay", "--nope", path},
+	} {
+		var stderr strings.Builder
+		if code := run(args, &stderr, start); code != 2 {
+			t.Errorf("%q: code %d, want 2", args, code)
+		}
+		if got := stderr.String(); !strings.Contains(got, "usage: shogello") || strings.Contains(got, "\x1b") {
+			t.Errorf("%q: stderr %q", args, got)
+		}
+	}
+}
+
+func TestHelp(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"--help"}, {"help"}, {"replay", "-h"}} {
+		var stderr strings.Builder
+		if code := run(args, &stderr, nil); code != 0 || !strings.Contains(stderr.String(), "usage: shogello") {
+			t.Errorf("%q: code %d, stderr %q", args, code, stderr.String())
+		}
 	}
 }
