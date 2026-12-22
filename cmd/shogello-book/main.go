@@ -89,6 +89,11 @@ func generate(dir, out string, opt options, stdout, stderr io.Writer) error {
 		files++
 		path := filepath.Join(dir, e.Name())
 		if err := st.addFile(path); err != nil {
+			// A read error repeats the path, which would use up the length limit.
+			var pe *os.PathError
+			if errors.As(err, &pe) {
+				err = pe.Err
+			}
 			printf(stderr, "warning: %s: skipped an unreadable record: %.200v\n", path, err)
 		}
 	}

@@ -272,6 +272,23 @@ func TestExcludedRecords(t *testing.T) {
 	checkEntries(t, bk, "|"+a+" 1-1-0-0", a+"|"+c+" 1-0-1-0", acX)
 }
 
+func TestReadWarningKeepsReasonWithLongPath(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), strings.Repeat("d", 200))
+	if err := os.MkdirAll(filepath.Join(dir, "directory.kifu"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "game.kifu"), record(t, games[0]))
+
+	path := filepath.Join(t.TempDir(), "book.json")
+	var out, errOut strings.Builder
+	if code := run([]string{"--kifu-dir", dir, "--out", path, "--min-count", "1", "--min-score", "0"}, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "skipped an unreadable record: is a directory\n") {
+		t.Errorf("no reason in the warning: %s", errOut.String())
+	}
+}
+
 func TestSameInputSameFile(t *testing.T) {
 	dir := kifuDir(t, games)
 	var files []string
