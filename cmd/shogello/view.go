@@ -18,6 +18,23 @@ func (m model) board() string {
 	return tui.Board{Pieces: f.board, Flipped: f.flipped, ASCII: m.ascii}.String()
 }
 
+// lastMoveLine tells the move that led to f.
+func lastMoveLine(f *frame) string {
+	if f.last == "" {
+		return "直前の手: なし"
+	}
+	return "直前の手: " + sideNames[f.turn.Opp()] + " " + f.last
+}
+
+// legend explains the marks of the board.
+func legend(ascii bool) string {
+	owner := "v: 後手"
+	if ascii {
+		owner = "小文字: 後手"
+	}
+	return owner + "  *: 直前の手で寝返った駒"
+}
+
 // View implements tea.Model.
 func (m model) View() tea.View {
 	f := &m.frames[m.pos]
@@ -25,17 +42,9 @@ func (m model) View() tea.View {
 		// The name comes last: a long one is cut at the edge of the terminal.
 		return fmt.Sprintf("%s: 持ち石 %d  %s", sideNames[c], f.stones[c], name)
 	}
-	last := "なし"
-	if m.pos > 0 {
-		last = sideNames[f.turn.Opp()] + " " + f.last
-	}
 	auto := "停止"
 	if m.playing {
 		auto = "再生中"
-	}
-	owner := "v: 後手"
-	if m.ascii {
-		owner = "小文字: 後手"
 	}
 
 	v := tea.NewView(strings.Join([]string{
@@ -44,11 +53,11 @@ func (m model) View() tea.View {
 		player(engine.Black, m.black),
 		"",
 		fmt.Sprintf("手数: %d/%d  手番: %s", m.pos, len(m.frames)-1, sideNames[f.turn]),
-		"直前の手: " + last,
+		lastMoveLine(f),
 		"結果: " + m.result,
 		fmt.Sprintf("自動再生: %s（間隔 %s）", auto, m.interval),
 		"",
-		owner + "  *: 直前の手で寝返った駒",
+		legend(m.ascii),
 		"←/→ 1手  Home/End 最初/最後  Space 自動再生  +/- 速度  q 終了",
 	}, "\n"))
 	v.AltScreen = true

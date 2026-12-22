@@ -52,21 +52,9 @@ func newModel(text string, ascii bool) (model, error) {
 	s := engine.NewGame(h.Stones, h.MoveLimit)
 	frames := []frame{snapshot(s)}
 	for i, mv := range moves {
-		moveText, err := s.FormatMove(mv)
-		if err == nil {
-			err = s.Apply(mv)
-		}
+		f, err := advance(s, &frames[len(frames)-1], mv)
 		if err != nil {
 			return model{}, fmt.Errorf("move %d: %w", i+1, err)
-		}
-		f := snapshot(s)
-		f.last = moveText
-		prev := &frames[len(frames)-1].board
-		for q := range f.board {
-			// The destination is left out: an owner change there is a capture.
-			f.flipped[q] = engine.Square(q) != mv.To &&
-				prev[q].Kind != engine.NoPiece && f.board[q].Kind != engine.NoPiece &&
-				prev[q].Owner != f.board[q].Owner
 		}
 		frames = append(frames, f)
 	}
@@ -87,6 +75,26 @@ func snapshot(s *engine.State) frame {
 		f.board[q] = s.At(engine.Square(q))
 	}
 	return f
+}
+
+// advance plays mv on s, whose position is prev, and returns the new frame.
+func advance(s *engine.State, prev *frame, mv engine.Move) (frame, error) {
+	moveText, err := s.FormatMove(mv)
+	if err == nil {
+		err = s.Apply(mv)
+	}
+	if err != nil {
+		return frame{}, err
+	}
+	f := snapshot(s)
+	f.last = moveText
+	for q := range f.board {
+		// The destination is left out: an owner change there is a capture.
+		f.flipped[q] = engine.Square(q) != mv.To &&
+			prev.board[q].Kind != engine.NoPiece && f.board[q].Kind != engine.NoPiece &&
+			prev.board[q].Owner != f.board[q].Owner
+	}
+	return f, nil
 }
 
 // resultText prefers the result of the board. A game that ended for another

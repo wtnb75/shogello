@@ -90,6 +90,9 @@ func TestUsageErrors(t *testing.T) {
 		{"replay", "--ascii"},
 		{"replay", path, path},
 		{"replay", "--nope", path},
+		{"tsume"},
+		{"tsume", path, path},
+		{"tsume", "--nope", path},
 	} {
 		var stderr strings.Builder
 		if code := run(args, &stderr, start); code != 2 {
@@ -102,7 +105,7 @@ func TestUsageErrors(t *testing.T) {
 }
 
 func TestHelp(t *testing.T) {
-	for _, args := range [][]string{{"-h"}, {"--help"}, {"help"}, {"replay", "-h"}} {
+	for _, args := range [][]string{{"-h"}, {"--help"}, {"help"}, {"replay", "-h"}, {"tsume", "-h"}} {
 		var stderr strings.Builder
 		if code := run(args, &stderr, nil); code != 0 || !strings.Contains(stderr.String(), "usage: shogello") {
 			t.Errorf("%q: code %d, stderr %q", args, code, stderr.String())
