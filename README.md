@@ -5,7 +5,7 @@
 ## 使い方
 
 ```
-task build                                   # bin/ に 5 つのコマンドを作る
+task build                                   # bin/ に 6 つのコマンドを作る
 ./bin/shogello-server --data-dir ./data      # サーバ（既定 :8080）
 ./bin/shogello-random --games 10 --name a &  # ランダムに指す bot を 2 つつなぐ
 ./bin/shogello-random --games 10 --name b
@@ -15,6 +15,7 @@ task build                                   # bin/ に 5 つのコマンドを�
 ./bin/shogello-arena --games 10 --kifu-dir ./kifu  # 対局の棋譜を書き出す
 ./bin/shogello-stats --data-dir ./data       # サーバの対局結果を集計する
 ./bin/shogello-replay ./data/kifu/<棋譜>.kifu  # 棋譜を盤面で見返す
+./bin/shogello-book --kifu-dir ./data/kifu --out book.json  # 棋譜から定石を作る
 ```
 
 `shogello-arena` は AI を `--a`、`--b` で選び（`random`、`greedy`、`alphabeta`、`mcts`。既定はどちらも `random`）、A の勝率（引き分けは 0.5 勝）、95% 信頼区間（Wilson 区間）、推定レーティング差（Elo、全勝・全敗では ±Inf）を表示する。
@@ -176,6 +177,23 @@ agent := client.NewBookAgent(b, client.NewGreedyAgent(1), 1, client.BookOptions{
 ```
 
 手は、合法で試行回数が下限（既定 5）以上のものから、勝率（引き分けは 0.5 勝）の 95% 信頼下限を重みにして乱数で選ぶ。勝ちも引き分けも無い手は選ばない。合法でない手は無視する。
+
+### 棋譜から定石を作る
+
+```
+./bin/shogello-book --kifu-dir ./data/kifu --out book.json
+./bin/shogello-book --kifu-dir ./kifu --out book.json --only alphabeta,mcts
+```
+
+`shogello-book` は `--kifu-dir` の直下の `.kifu` ファイルを読み、序盤の局面ごとに指された手の勝ち・負け・引き分けを数えて、`--out` の定石ファイルを作る（どちらも必須。同じ名前のファイルは置き換える）。定石は毎回指定した棋譜だけから作り直し、既存の定石には足さない。
+
+- `--depth`（既定 16）は、各局の最初の何手を数えるか（両者の合計）。
+- `--min-count`（既定 5）未満の局でしか指されていない手は含めない。同じ局で同じ局面の同じ手が繰り返されても 1 回と数える。
+- `--min-score`（既定 0.35）は、手を指した側から見た勝率（引き分けは 0.5 勝）の下限。これより低い手は含めない。
+- `--only` は AI の名前をカンマ区切りで並べる（前後の空白は除く。カンマを含む名前は指定できない）。先手と後手の両方がこの中にある局だけを使う。
+- 盤上で決着していない棋譜（反則・時間切れ・切断の局など）と読めない棋譜は数えない。読めない棋譜は名前を標準エラーに出し、除いた数は使った数とともに出力する。`results.jsonl` は読まない。
+- 条件を満たす手が 1 つも無いときはエラーになり、`--out` は書き換えない。
+- 局面のキーは手数上限を含まないので、手数上限の違う対局もまとめて数える。
 
 ## プロトコル（WebSocket `/ws`、JSON 1 メッセージ = 1 フレーム）
 
