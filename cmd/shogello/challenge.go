@@ -155,13 +155,9 @@ func (m tsumeModel) attack(mv engine.Move) (tea.Model, tea.Cmd) {
 	s := c.states[len(c.states)-1]
 	switch {
 	case s.Result() != engine.Ongoing:
-		win := engine.BlackWin
-		if attacker == engine.White {
-			win = engine.WhiteWin
-		}
 		c.phase = wrong
 		// A win on pieces at the move limit is not a mate.
-		if s.Result() == win && s.EndReason() != engine.MoveLimitReached {
+		if s.Result() == winOf(attacker) && s.EndReason() != engine.MoveLimitReached {
 			c.phase = solved
 		}
 	case !s.KingThreatened(s.Turn()):

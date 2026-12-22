@@ -30,7 +30,11 @@ type frame struct {
 
 // model is the state of the replay.
 type model struct {
-	frames               []frame // frames[i] is the position after i moves
+	frames []frame // frames[i] is the position after i moves
+	// states[i] is the position after i moves and moves[i] the move played in it.
+	// The states are not modified.
+	states               []*engine.State
+	moves                []engine.Move
 	black, white, result string
 	ascii                bool
 
@@ -50,23 +54,33 @@ func newModel(text string, ascii bool) (model, error) {
 	}
 
 	s := engine.NewGame(h.Stones, h.MoveLimit)
-	frames := []frame{snapshot(s)}
-	for i, mv := range moves {
-		f, err := advance(s, &frames[len(frames)-1], mv)
-		if err != nil {
-			return model{}, fmt.Errorf("move %d: %w", i+1, err)
-		}
-		frames = append(frames, f)
-	}
-
-	return model{
-		frames:   frames,
+	m := model{
+		frames:   []frame{snapshot(s)},
+		states:   []*engine.State{s.Clone()},
 		black:    printable(h.Black),
 		white:    printable(h.White),
 		result:   resultText(final.Result(), len(moves), text),
 		ascii:    ascii,
 		interval: defaultInterval,
-	}, nil
+	}
+	for i, mv := range moves {
+		if err := m.add(s, mv); err != nil {
+			return model{}, fmt.Errorf("move %d: %w", i+1, err)
+		}
+	}
+	return m, nil
+}
+
+// add plays mv on s, the last position of the replay, and keeps the new one.
+func (m *model) add(s *engine.State, mv engine.Move) error {
+	f, err := advance(s, &m.frames[len(m.frames)-1], mv)
+	if err != nil {
+		return err
+	}
+	m.frames = append(m.frames, f)
+	m.states = append(m.states, s.Clone())
+	m.moves = append(m.moves, mv)
+	return nil
 }
 
 func snapshot(s *engine.State) frame {
@@ -120,11 +134,8 @@ func printable(s string) string {
 	}, s)
 }
 
-// Init implements tea.Model.
-func (m model) Init() tea.Cmd { return nil }
-
-// Update implements tea.Model.
-func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+// Update handles the keys and the timer of the replay.
+func (m model) Update(msg tea.Msg) (model, tea.Cmd) {
 	last := len(m.frames) - 1
 	var cmd tea.Cmd
 	switch msg := msg.(type) {

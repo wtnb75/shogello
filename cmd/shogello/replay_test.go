@@ -47,15 +47,13 @@ func load(t *testing.T, text string, ascii bool) model {
 func send(m model, msgs ...tea.Msg) (model, tea.Cmd) {
 	var cmd tea.Cmd
 	for _, msg := range msgs {
-		var next tea.Model
-		next, cmd = m.Update(msg)
-		m = next.(model)
+		m, cmd = m.Update(msg)
 	}
 	return m, cmd
 }
 
 // plain is the view as a terminal without colors shows it.
-func plain(m model) string { return ansi.Strip(m.View().Content) }
+func plain(m model) string { return shown(newReview(m, "", nil)) }
 
 func board(m model) string { return ansi.Strip(m.board()) }
 
@@ -284,7 +282,7 @@ func TestResult(t *testing.T) {
 
 func TestControlCharactersRemoved(t *testing.T) {
 	m := load(t, "先手：a\x1b]0;x\x07b\nまで\x1b[2J0手", false)
-	v := m.View().Content
+	v := newReview(m, "", nil).View().Content
 	if strings.Contains(v, "\x1b]") || strings.Contains(v, "\x1b[2J") || strings.Contains(v, "\x07") {
 		t.Errorf("control characters in %q", v)
 	}
