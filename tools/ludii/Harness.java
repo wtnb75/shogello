@@ -15,10 +15,11 @@ import java.util.Random;
 /**
  * Plays Shogello games in Ludii and prints one JSON object per game.
  *
- * Usage: java -cp Ludii-1.3.14.jar:tools/ludii Harness <lud-path> <seed> <games>
+ * Usage: java -cp Ludii-1.3.14.jar:tools/ludii Harness <lud-path> <seed> <games> [random|king|stone|trap]
  *        java -cp Ludii-1.3.14.jar:tools/ludii Harness <lud-path> replay <from,to,promote>...
  *
- * The first form plays random games, the second one game with the given moves.
+ * The first form plays random games, or games biased towards rare positions;
+ * the second one game with the given moves.
  *
  * Squares are Go squares (y*9+x, y=0 at the top); a stone drop has from = -1.
  * Ludii's two-stage turn (move, then Promote/Pass) is collapsed into one move.
@@ -157,7 +158,7 @@ public class Harness {
 
     /** Chooses the next move of a game, or returns null to stop playing. */
     interface Picker {
-        Norm pick(List<Norm> legal, int ply);
+        Norm pick(Context c, List<Norm> legal, int ply);
     }
 
     /** Plays one game with the moves of the picker and returns its JSON line. */
@@ -169,7 +170,7 @@ public class Harness {
         for (int ply = 0; !t.over(); ply++) {
             List<Norm> legal = normalize(g, c);
             if (legal.isEmpty()) throw new IllegalStateException("no legal moves but game not over");
-            Norm pick = picker.pick(legal, ply);
+            Norm pick = picker.pick(c, legal, ply);
             if (pick == null) break;
             g.apply(c, pick.first);
             if (pick.second != null) g.apply(c, pick.second);
@@ -191,7 +192,7 @@ public class Harness {
 
     /** Picks moves[ply], which must be legal; stops after the last one. */
     static Picker scripted(String[] moves, int[] played) {
-        return (legal, ply) -> {
+        return (c, legal, ply) -> {
             if (ply >= moves.length) return null;
             for (Norm n : legal) {
                 if ((n.from + "," + n.to + "," + n.promote).equals(moves[ply])) {
@@ -200,6 +201,86 @@ public class Harness {
                 }
             }
             throw new IllegalStateException("illegal move " + moves[ply] + " at ply " + (ply + 1));
+        };
+    }
+
+    static <T> T any(Random rng, List<T> list) {
+        return list.get(rng.nextInt(list.size()));
+    }
+
+    static int distance(int a, int b) {
+        return Math.max(Math.abs(a % N - b % N), Math.abs(a / N - b / N));
+    }
+
+    /** Half of the time, a move that ends closest to the enemy king. */
+    static Picker nearKing(Random rng) {
+        return (c, legal, ply) -> {
+            if (rng.nextBoolean()) return any(rng, legal);
+            int king = board(c).indexOf(c.state().mover() == 1 ? 'k' : 'K');
+            int best = legal.stream().mapToInt(n -> distance(n.to, king)).min().getAsInt();
+            return any(rng, legal.stream().filter(n -> distance(n.to, king) == best).toList());
+        };
+    }
+
+    /** A stone drop three times out of four, when there is one. */
+    static Picker stoneFirst(Random rng) {
+        return (c, legal, ply) -> {
+            List<Norm> drops = legal.stream().filter(n -> n.from < 0).toList();
+            return !drops.isEmpty() && rng.nextInt(4) > 0 ? any(rng, drops) : any(rng, legal);
+        };
+    }
+
+    /**
+     * Scores the position after a move: the lower, the closer the victim is to having
+     * no legal move. It prefers few victim pieces, few free squares around the victim
+     * king and a victim king near the edge. A move that removes a king scores worst,
+     * and one that ends the game with both kings scores best.
+     */
+    static int trapScore(Game g, Context c, Norm n, int victim) {
+        Context probe = new Context(c);
+        g.apply(probe, n.first);
+        if (n.second != null) g.apply(probe, n.second);
+        String b = board(probe);
+        int king = b.indexOf(victim == 1 ? 'K' : 'k');
+        if (king < 0 || b.indexOf(victim == 1 ? 'k' : 'K') < 0) return Integer.MAX_VALUE;
+        // Over with both kings: the next player cannot move (or the move limit is
+        // reached, where every such move scores the same and the choice is random).
+        if (probe.trial().over()) return -1;
+
+        int pieces = 0;
+        for (int i = 0; i < N * N; i++) {
+            char ch = b.charAt(i);
+            if (ch != '.' && Character.toUpperCase(ch) != 'X' && Character.isUpperCase(ch) == (victim == 1)) {
+                pieces++;
+            }
+        }
+        int x = king % N, y = king / N, free = 0;
+        for (int i = 0; i < N * N; i++) {
+            if (distance(i, king) != 1) continue;
+            char ch = b.charAt(i);
+            if (ch == '.' || Character.isUpperCase(ch) != (victim == 1)) free++;
+        }
+        return 2 * pieces + free + 2 * (Math.min(x, N - 1 - x) + Math.min(y, N - 1 - y));
+    }
+
+    /**
+     * Both players work towards a position where the victim cannot move, with a
+     * random move 5% of the time.
+     */
+    static Picker trap(Game g, Random rng, int victim) {
+        return (c, legal, ply) -> {
+            if (rng.nextInt(20) == 0) return any(rng, legal);
+            List<Norm> best = new ArrayList<>();
+            int bestScore = Integer.MAX_VALUE;
+            for (Norm n : legal) {
+                int score = trapScore(g, c, n, victim);
+                if (score < bestScore) {
+                    bestScore = score;
+                    best.clear();
+                }
+                if (score == bestScore) best.add(n);
+            }
+            return any(rng, best);
         };
     }
 
@@ -218,8 +299,16 @@ public class Harness {
         long seed = Long.parseLong(args[1]);
         int games = Integer.parseInt(args[2]);
         Random rng = new Random(seed);
+        String mode = args.length > 3 ? args[3] : "random";
         for (int gi = 0; gi < games; gi++) {
-            System.out.println(play(g, (legal, ply) -> legal.get(rng.nextInt(legal.size()))));
+            Picker picker = switch (mode) {
+                case "random" -> (c, legal, ply) -> any(rng, legal);
+                case "king" -> nearKing(rng);
+                case "stone" -> stoneFirst(rng);
+                case "trap" -> trap(g, rng, 1 + gi % 2);
+                default -> throw new IllegalArgumentException("unknown mode " + mode);
+            };
+            System.out.println(play(g, picker));
         }
     }
 }

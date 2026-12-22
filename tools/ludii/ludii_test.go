@@ -1,9 +1,10 @@
 // Package ludii checks the Go rules engine against Ludii (docs/shogello.lud).
 //
-// The test compiles and runs Harness.java, which plays random games in Ludii,
+// The test compiles and runs Harness.java, which plays random and biased games in Ludii,
 // then replays every game in the Go engine and compares, at every ply, the set
 // of legal moves, the board after the chosen move, the stones in hand and the result.
 // The only accepted difference is the one described at allowedDifference.
+// It also counts how often the games reached the rare categories.
 package ludii
 
 import (
@@ -152,6 +153,83 @@ func runHarness(t *testing.T, games int, args ...string) []harnessGame {
 	return out
 }
 
+// category is a rare case that the games should reach.
+type category int
+
+const (
+	forcedPromotion  category = iota // a move that must promote
+	noMovesEnd                       // the game ends because the next player cannot move
+	stoneKingFlip                    // a stone drop flips the king
+	kingPromoCapture                 // a promoting move captures the king
+	limitPly                         // the move that reaches the move limit
+	numCategories
+)
+
+var categoryNames = [numCategories]string{
+	"forced promotion", "no-moves end", "stone flips king", "promoting king capture", "ply at move limit",
+}
+
+func (c category) String() string { return categoryNames[c] }
+
+// played is what classify needs to know about one chosen move.
+type played struct {
+	move    engine.Move
+	legal   []engine.Move    // legal moves before the move
+	target  engine.Piece     // piece on the destination before the move
+	reason  engine.EndReason // end reason after the move
+	atLimit bool             // the move reached the move limit
+}
+
+// classify returns the categories of one chosen move.
+func classify(p played) []category {
+	var out []category
+	m := p.move
+	if m.Promote && !slices.Contains(p.legal, engine.Move{From: m.From, To: m.To}) {
+		out = append(out, forcedPromotion)
+	}
+	if p.reason == engine.NoMoves {
+		out = append(out, noMovesEnd)
+	}
+	if m.IsDrop() && p.reason == engine.KingLost {
+		out = append(out, stoneKingFlip)
+	}
+	if m.Promote && p.target.Kind == engine.King {
+		out = append(out, kingPromoCapture)
+	}
+	if p.atLimit {
+		out = append(out, limitPly)
+	}
+	return out
+}
+
+// tally counts the chosen moves per category.
+type tally [numCategories]int
+
+func (t *tally) add(o tally) {
+	for c, n := range o {
+		t[c] += n
+	}
+}
+
+// missing returns the categories that no game reached.
+func (t tally) missing() []category {
+	var out []category
+	for c, n := range t {
+		if n == 0 {
+			out = append(out, category(c))
+		}
+	}
+	return out
+}
+
+func (t tally) String() string {
+	var parts []string
+	for c, n := range t {
+		parts = append(parts, fmt.Sprintf("%v=%d", category(c), n))
+	}
+	return strings.Join(parts, ", ")
+}
+
 func TestAgainstLudii(t *testing.T) {
 	games, seed := 300, 1
 	if testing.Short() {
@@ -164,10 +242,31 @@ func TestAgainstLudii(t *testing.T) {
 	if v, err := strconv.Atoi(os.Getenv("LUDII_SEED")); err == nil {
 		seed = v
 	}
-	for gi, g := range runHarness(t, games, fmt.Sprint(seed), fmt.Sprint(games)) {
-		if err := compareGame(g); err != nil {
-			t.Fatalf("seed=%d game=%d %v", seed, gi, err)
+	var total tally
+	// The biased modes of Harness.java reach what random games rarely or never do.
+	for _, mode := range []struct {
+		name  string
+		games int
+	}{
+		{"random", games},
+		{"king", max(1, games/6)},
+		{"stone", max(1, games/6)},
+		{"trap", max(1, games/3)},
+	} {
+		var hits tally
+		for gi, g := range runHarness(t, mode.games, fmt.Sprint(seed), fmt.Sprint(mode.games), mode.name) {
+			if err := compareGame(g, &hits); err != nil {
+				t.Fatalf("mode=%s seed=%d game=%d %v", mode.name, seed, gi, err)
+			}
 		}
+		t.Logf("%-6s %4d games: %v", mode.name, mode.games, hits)
+		total.add(hits)
+	}
+	t.Logf("total: %v", total)
+	for _, c := range total.missing() {
+		// A warning only: the run does not fail. When the test passes, go test
+		// shows it only with -v in package list mode.
+		fmt.Printf("WARNING: tools/ludii: no game reached %q\n", c)
 	}
 }
 
@@ -208,7 +307,8 @@ func allowedDifference(s *engine.State, optional bool, ludii string) bool {
 }
 
 // compareGame replays a harness game in the engine and returns the first difference.
-func compareGame(g harnessGame) error {
+// It adds the categories of the replayed moves to hits.
+func compareGame(g harnessGame, hits *tally) error {
 	s := engine.NewGame(engine.DefaultStones, engine.DefaultMoveLimit)
 	// free mirrors s with one more move allowed, because s offers no optional
 	// promotion on the move that reaches the limit.
@@ -223,7 +323,8 @@ func compareGame(g harnessGame) error {
 		}
 		slices.SortFunc(want, lessTriple)
 		var got []triple
-		for _, m := range s.Legal() {
+		legal := s.Legal()
+		for _, m := range legal {
 			got = append(got, fromEngine(m))
 		}
 		slices.SortFunc(got, lessTriple)
@@ -235,8 +336,15 @@ func compareGame(g harnessGame) error {
 		chosen := parseTriple(ply.Chosen)
 		m := toEngine(chosen)
 		optional := s.Ply()+1 == s.MoveLimit() && optionalPromotion(free, m)
+		var target engine.Piece
+		if !m.IsDrop() {
+			target = s.At(m.To)
+		}
 		if err := s.Apply(m); err != nil {
 			return fmt.Errorf("%s: %w", where, err)
+		}
+		for _, c := range classify(played{m, legal, target, s.EndReason(), s.Ply() == s.MoveLimit()}) {
+			hits[c]++
 		}
 		// free ends only where s ends too, so there is nothing left to mirror then.
 		if s.Result() == engine.Ongoing {
@@ -305,7 +413,7 @@ func TestLimitKingCaptureDiffers(t *testing.T) {
 	if g.Result != "black" {
 		t.Errorf("ludii result = %q, want black (by piece count)", g.Result)
 	}
-	if err := compareGame(g); err != nil {
+	if err := compareGame(g, &tally{}); err != nil {
 		t.Errorf("the difference must be the accepted one: %v", err)
 	}
 }
@@ -384,7 +492,7 @@ func TestCompareGameAcceptsOnlyTheLimitCapture(t *testing.T) {
 			if c.ply == len(g.Plies) {
 				g.Result = c.ludii
 			}
-			if err := compareGame(g); (err == nil) != c.acceptable {
+			if err := compareGame(g, &tally{}); (err == nil) != c.acceptable {
 				t.Errorf("compareGame = %v, want acceptable %v", err, c.acceptable)
 			}
 		})
