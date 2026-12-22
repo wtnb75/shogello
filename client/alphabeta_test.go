@@ -121,6 +121,62 @@ func TestAlphaBetaKeepsTheBestMoveWhenInterrupted(t *testing.T) {
 	}
 }
 
+// A depth that the time cuts short keeps what it has found: the move is never
+// worse than the one of the depth before, and only gets better with more time.
+// The positions are lost ones, where the 0 of an aborted search would look best.
+func TestAlphaBetaInterruptedInsideADepth(t *testing.T) {
+	agent := func(depth int) *AlphaBetaAgent {
+		a := NewAlphaBetaAgent(7) // a new one each time: the same order of moves
+		a.MaxDepth = depth
+		return a
+	}
+	var tried, better int
+	for _, s := range positions(4, engine.DefaultMoveLimit) {
+		if tried == 4 {
+			break
+		}
+		if s.WinningMoves() != nil || s.MoveLimit()-s.Ply() < 2 {
+			continue
+		}
+		worth := make(map[engine.Move]int) // value of each move at depth 2
+		value := -winScore
+		for _, m := range s.Legal() {
+			c := s.Clone()
+			mustApply(t, c, m)
+			worth[m] = -plainValue(agent(2), c, 1, 1)
+			value = max(value, worth[m])
+		}
+		if value >= 0 || value < -provenScore {
+			continue
+		}
+		first := &countingContext{Context: context.Background(), limit: 1 << 30}
+		before := mustChoose(t, first, agent(1), s)
+		if worth[before] == value {
+			continue // nothing for depth 2 to improve
+		}
+		both := &countingContext{Context: context.Background(), limit: 1 << 30}
+		mustChoose(t, both, agent(2), s)
+		tried++
+
+		last := worth[before]
+		step := max(1, (both.calls-first.calls)/40)
+		for limit := first.calls; limit < both.calls; limit += step {
+			m := mustChoose(t, &countingContext{Context: context.Background(), limit: limit}, agent(2), s)
+			if worth[m] < last {
+				t.Errorf("ply %d, limit %d: move %+v is worth %d, less than %d before", s.Ply(), limit, m, worth[m], last)
+				break
+			}
+			last = worth[m]
+			if worth[m] > worth[before] {
+				better++
+			}
+		}
+	}
+	if tried == 0 || better == 0 {
+		t.Errorf("tried %d positions, %d interruptions gave a better move", tried, better)
+	}
+}
+
 func TestAlphaBetaStopsAtTheDeadline(t *testing.T) {
 	s := engine.NewGame(engine.DefaultStones, engine.DefaultMoveLimit)
 
