@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -38,6 +39,49 @@ func startChallenge(t *testing.T, line string) tsumeModel {
 		t.Fatalf("c did not start a challenge:\n%s", plainTsume(m))
 	}
 	return m
+}
+
+// startUnchecked starts a challenge of a line that the loading refuses, because
+// its solution is not a mate.
+func startUnchecked(t *testing.T, line string) tsumeModel {
+	t.Helper()
+	var in struct {
+		Position string
+		Solution []string
+	}
+	if err := json.Unmarshal([]byte(line), &in); err != nil {
+		t.Fatal(err)
+	}
+	s := parsePosition(t, in.Position, 100)
+	p := mateProblem{start: s.Clone(), frames: []frame{snapshot(s)}}
+	for _, text := range in.Solution {
+		mv, err := s.ParseMove(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := advance(s, &p.frames[len(p.frames)-1], mv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.frames, p.moves = append(p.frames, f), append(p.moves, mv)
+	}
+	m := tsumeModel{problems: []mateProblem{p}, maxNodes: defaultMaxNodes}
+	m, _ = sendTsume(m, keyC)
+	return m
+}
+
+// The reply that escapes the last move of the problem is not counted.
+func TestChallengeEscapeAfterTheLastMove(t *testing.T) {
+	m := startChallenge(t, mate1White)
+	m, cmd := enterMove(m, firstMove(t, m, "１九石打", true))
+	m = deliver(t, m, cmd)
+	if len(m.ch.moves) != 2 {
+		t.Fatalf("%d moves:\n%s", len(m.ch.moves), plainTsume(m))
+	}
+	wantShown(t, m, "不正解", "手数: 1/1手", "直前の手: 先手 ")
+	if m, _ = sendTsume(m, keyU); len(m.ch.moves) != 0 {
+		t.Errorf("u left %d moves", len(m.ch.moves))
+	}
 }
 
 // position is the current position of the challenge.
@@ -164,8 +208,7 @@ func TestChallengeNoMate(t *testing.T) {
 
 // A move that mates, but only with more moves than the problem has, is wrong.
 func TestChallengeMateBeyondTheLimit(t *testing.T) {
-	line := strings.Replace(mate3Black, `,"６一石打","４一金(42)"`, "", 1)
-	m := startChallenge(t, line)
+	m := startUnchecked(t, cut(mate3Black))
 	m, cmd := enterText(t, m, "５一石打")
 	m = deliver(t, m, cmd)
 	wantShown(t, m, "不正解")
@@ -187,7 +230,7 @@ func TestChallengeNotAThreat(t *testing.T) {
 }
 
 func TestChallengeCutOff(t *testing.T) {
-	m := startChallenge(t, deepLine)
+	m := startUnchecked(t, deepLine)
 	m.maxNodes = 1
 	m, cmd := enterText(t, m, "４二石打")
 	m = deliver(t, m, cmd)
