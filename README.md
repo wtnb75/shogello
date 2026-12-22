@@ -106,6 +106,22 @@ r := (&mate.Solver{MaxNodes: 100000}).Solve(ctx, state) // state は変更され
 - 節点数の上限（`MaxNodes`、0 は無制限）か `ctx` の打ち切りに達すると `Unknown`。
 - 手順の受けの手は、探索で見つけた証明の中で最も長く粘る手。手順は最短とは限らず、受けも最善とは限らない。
 
+## 終盤の完全読み
+
+`endgame.Solver` は、手数上限までの残りが少ない局面を最後まで読み、手番の側の最善の結果を返すソルバー（アルファベータ）。王の消失と手なし負けも終端として扱う。`Agent` とは別の部品で、今の AI は使っていない。
+
+```go
+r := (&endgame.Solver{Mode: endgame.MaxMargin, MaxNodes: 1000000}).Solve(ctx, state) // state は変更されない
+// r.Verdict は endgame.Win / endgame.Draw / endgame.Loss / endgame.Unknown（手番の側から見た結果）
+// r.Moves は最後まで最善を尽くした手順で、先頭が最善手
+```
+
+- 目的（`Mode`）は、勝敗だけを調べる `endgame.WinLoss`（既定、こちらが速い）と、盤上の駒数差（石を含み、持ち石は除く）を最大にする `endgame.MaxMargin` の 2 つ。
+- `MaxMargin` の `r.Margin` は終局時の駒数差。手数上限より前に王の消失か手なし負けで終わる場合は `±endgame.Decisive`（どの駒数差よりも優先する）。`WinLoss` では 0。
+- 残りの手数が `MaxPlies`（0 は既定の `endgame.DefaultMaxPlies` = 6）を超える局面、節点数の上限（`MaxNodes`、0 は無制限）、`ctx` の打ち切りでは `Unknown`。途中までの最善手は返さない。
+- 終局した局面では、手番の側から見たその結果を返し、`r.Moves` は空。
+- 結果が同じ手の中では、負ける側が長く粘る手を選ぶとは限らない。
+
 ## 定石
 
 `client.NewBookAgent(b, inner, seed, client.BookOptions{})` は、定石にある局面では定石の手を指し、無い局面と深さの上限を超えた後は `inner` に任せる AI。定石は序盤（20 手程度）に限る想定で、深さの上限の既定は 20 手（両者の合計）。
