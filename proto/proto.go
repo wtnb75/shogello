@@ -37,6 +37,9 @@ const (
 	CodeBusy        = "busy"
 	CodeNotYourTurn = "not_your_turn"
 	CodeUnknownGame = "unknown_game"
+	// The server closes the connection after sending one of these.
+	CodeHelloTimeout = "hello_timeout"
+	CodeIdleTimeout  = "idle_timeout"
 )
 
 // Hello is the first message of a client (C→S).

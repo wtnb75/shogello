@@ -45,7 +45,7 @@ SPRT は対局が互いに独立であることを前提にする。毎回同じ
 - `--openings` は `--games` と SPRT のフラグとは併用できない。`--kifu-dir` で書き出す棋譜は序盤の手を含む。
 - 序盤集は持ち石と手数上限が既定の対局向け。
 
-サーバのフラグ: `--addr`（`:8080`）、`--data-dir`（`./data`）、`--stones`（10）、`--move-limit`（100）、`--move-timeout`（10s）。
+サーバのフラグ: `--addr`（`:8080`）、`--data-dir`（`./data`）、`--stones`（10）、`--move-limit`（100）、`--move-timeout`（10s）、`--hello-timeout`（10s）、`--idle-timeout`（1h）、`--max-conns`（100）。時間と接続数の指定は、0 以下だと既定値になる。
 
 棋譜は `data/kifu/<日時>-<局>.kifu`（v1 形式）に、1 局ごとの結果（勝敗・理由・手数）は `data/results.jsonl` に書かれる。
 
@@ -192,6 +192,9 @@ agent := client.NewBookAgent(b, client.NewGreedyAgent(1), 1, client.BookOptions{
 
 - 先手の `turn` は `matched` の直後に届く。手番でない側には `turn` は届かない。
 - 反則の手（正規の書き方でない手を含む）、タイムアウト、切断は、その側の負けで終局する。反則の手は棋譜に載らない。
+- 接続してから `--hello-timeout` 以内に `hello` を送らない接続は、`error`（`hello_timeout`）を送って切断する。
+- `queue` してから `--idle-timeout` が過ぎても対局が始まらない接続（待ち行列から外す）と、対局していない間に `--idle-timeout` の間何も送らない接続は、`error`（`idle_timeout`）を送って切断する。対局中にかかるのは 1 手のタイムアウトだけ。
+- WebSocket の同時接続数が `--max-conns` に達している間の接続は、WebSocket を確立せず HTTP 503 で拒否する（`error` は届かない）。
 - `reason`: `king_captured` / `move_limit` / `no_moves` / `illegal_move` / `timeout` / `disconnect`。
 
 ## ルールの確認（Ludii）

@@ -21,12 +21,21 @@ func main() {
 	stones := flag.Int("stones", 10, "stones in hand per player")
 	moveLimit := flag.Int("move-limit", 100, "moves per game")
 	moveTimeout := flag.Duration("move-timeout", 10*time.Second, "time to answer a turn")
+	helloTimeout := flag.Duration("hello-timeout", 10*time.Second, "time from connecting to hello")
+	idleTimeout := flag.Duration("idle-timeout", time.Hour, "time in the queue, or silent outside a game")
+	maxConns := flag.Int("max-conns", 100, "simultaneous connections")
 	flag.Parse()
+	if *helloTimeout <= 0 {
+		*helloTimeout = 10 * time.Second // http.Server would read 0 as "no timeout"
+	}
 
 	srv := server.New(server.Config{
 		DataDir: *dataDir, Stones: *stones, MoveLimit: *moveLimit, MoveTimeout: *moveTimeout,
+		HelloTimeout: *helloTimeout, IdleTimeout: *idleTimeout, MaxConns: *maxConns,
 	})
-	hs := &http.Server{Addr: *addr, Handler: srv.Handler()}
+	// ReadTimeout covers connections that have not upgraded to WebSocket yet,
+	// including a request body that never arrives. An upgrade clears it.
+	hs := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadTimeout: *helloTimeout}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
