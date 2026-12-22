@@ -24,6 +24,24 @@ SPRT は対局が互いに独立であることを前提にする。毎回同じ
 
 `--kifu-dir <dir>` を指定すると、打った局すべての棋譜を `<dir>/<実行開始の日時（UTC）>-<局の番号>.kifu`（v1 形式。先手・後手の欄は AI の名前）に書き出す。ディレクトリが無ければ作る。書き込みに失敗した場合は、そこで打ち切ってエラーで終了する。
 
+### 序盤集
+
+同じ AI 同士は同じ対局を繰り返しがちなので、強さを比べるときは多様な序盤から始め、各序盤を先後入れ替えて 2 局打つ。
+
+```
+./bin/shogello-arena --gen-openings openings.txt                    # ランダムな序盤を作る
+./bin/shogello-arena --gen-openings openings.txt --book book.json   # 定石から作る
+./bin/shogello-arena --a greedy --openings openings.txt             # 序盤ごとに 2 局打つ
+```
+
+- `--gen-openings <file>` は対局せずに序盤集を書き出す（同じ名前のファイルは上書き）。`--openings-count`（個数、既定 50 = 100 局）、`--opening-plies`（両者合計の手数、既定 8）、`--seed`（1）、`--book` を指定できる。同じ指定なら同じ序盤集になる。
+- `--book` が無ければ合法手を一様に選び、あれば定石の手を試行回数の重みで選ぶ（勝敗は見ない）。定石に無い手は指さず、指定の手数に届く前に定石が尽きた手順は捨てる。
+- 序盤の後の局面は重複せず、終局しておらず、手番の側がすぐ勝つ手も無い。形勢の偏りは除かない。
+- 指定の個数に届かないときは、作れた分を書き出して警告する。1 つも作れなければエラーになる。
+- ファイルは 1 行 1 序盤で、手を `docs/kifu.md` の書き方で空白区切りに並べる（例 `７六歩(77) ３四歩(33)`）。表記の揺れは受け付けない。空行は読み飛ばす。反則の手がある行と、終局してしまう行は、行番号つきのエラーになる。
+- `--openings` は `--games` と SPRT のフラグとは併用できない。`--kifu-dir` で書き出す棋譜は序盤の手を含む。
+- 序盤集は持ち石と手数上限が既定の対局向け。
+
 サーバのフラグ: `--addr`（`:8080`）、`--data-dir`（`./data`）、`--stones`（10）、`--move-limit`（100）、`--move-timeout`（10s）。
 
 棋譜は `data/kifu/<日時>-<局>.kifu`（v1 形式）に、1 局ごとの結果（勝敗・理由・手数）は `data/results.jsonl` に書かれる。
@@ -62,6 +80,14 @@ sum, err := client.Match(a, b, 100, client.Options{})
 // 強くなったかを、決着が付いた時点で打ち切って判定する
 res, err := client.MatchSPRT(a, b, client.SPRT{Elo0: 0, Elo1: 50, Alpha: 0.05, Beta: 0.05, MaxGames: 1000}, client.Options{})
 // res.Verdict は client.AcceptH1 / client.AcceptH0 / client.Inconclusive
+```
+
+序盤集を使う場合は次のとおり。`client.Options.Opening` で `Play` の 1 局に序盤を指定することもできる。
+
+```go
+openings, err := opening.Generate(opening.Config{Count: opening.DefaultCount, Seed: 1})
+// 各序盤を、a が先手と後手の 2 局打つ
+sum, err := client.MatchOpenings(a, b, openings, client.Options{})
 ```
 
 `client.NewRandomAgent(seed)` は強さの基準用のランダム AI。`client.NewGreedyAgent(seed)` はもう一段上の基準の 1 手読み AI で、即勝ちの手があれば指し、次の 1 手で自分の王が取られる・反転される手を避け（全部そうなら避けない）、指した後の盤上の駒数差（石を含み、持ち石は除く）が最大の手を選ぶ。同点は乱数で選び、同じ seed なら同じように指す。

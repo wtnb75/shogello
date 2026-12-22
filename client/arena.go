@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -28,8 +29,11 @@ type Options struct {
 	Stones      int
 	MoveLimit   int
 	MoveTimeout time.Duration
-	// OnGame, if set, is called by Match and MatchSPRT after each game, in
-	// order. An error stops the match. Play ignores it.
+	// Opening is played from the initial position before the agents choose. Its
+	// moves are the first ones of GameResult.Moves. MatchOpenings sets it itself.
+	Opening []engine.Move
+	// OnGame, if set, is called by Match, MatchOpenings and MatchSPRT after each
+	// game, in order. An error stops the match. Play ignores it.
 	OnGame func(MatchGame) error
 }
 
@@ -89,12 +93,16 @@ func loss(c engine.Color, reason string, moves []string) GameResult {
 
 // Play plays one game between two agents in this process, without a server.
 // An agent that runs out of time or plays an illegal move loses; an agent that
-// returns an error makes Play fail.
+// returns an error makes Play fail, and so does an opening that is not legal or
+// leaves no game to play.
 func Play(black, white Agent, opt Options) (GameResult, error) {
 	opt = opt.withDefaults()
 	s := engine.NewGame(opt.Stones, opt.MoveLimit)
 	agents := [2]Agent{black, white}
-	var moves []string
+	moves, err := playOpening(s, opt.Opening)
+	if err != nil {
+		return GameResult{}, err
+	}
 	for s.Result() == engine.Ongoing {
 		turn := s.Turn()
 		legal := s.Legal()
@@ -119,6 +127,25 @@ func Play(black, white Agent, opt Options) (GameResult, error) {
 	return GameResult{Result: s.Result(), Reason: proto.ReasonName(s.EndReason()), Moves: moves}, nil
 }
 
+// playOpening applies the moves of an opening to s and returns their texts.
+func playOpening(s *engine.State, opening []engine.Move) ([]string, error) {
+	var texts []string
+	for i, m := range opening {
+		text, err := s.FormatMove(m)
+		if err == nil {
+			err = s.Apply(m)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("opening move %d: %w", i+1, err)
+		}
+		texts = append(texts, text)
+	}
+	if len(opening) > 0 && s.Result() != engine.Ongoing {
+		return nil, errors.New("the opening ends the game")
+	}
+	return texts, nil
+}
+
 // Summary counts the wins of agent A and agent B in a Match.
 type Summary struct{ AWins, BWins, Draws int }
 
@@ -127,6 +154,30 @@ type Summary struct{ AWins, BWins, Draws int }
 func Match(a, b Agent, games int, opt Options) (Summary, error) {
 	var sum Summary
 	for i := 0; i < games; i++ {
+		if err := playMatchGame(a, b, i, opt, &sum); err != nil {
+			return sum, err
+		}
+	}
+	return sum, nil
+}
+
+// MatchOpenings plays two games from each opening, a moving first (black) in the
+// first one and b in the second, and counts the results. An opening with an odd
+// number of moves leaves white to choose first; a is still black in the first
+// game. opt.Opening is ignored. Every opening is checked before the first game.
+func MatchOpenings(a, b Agent, openings [][]engine.Move, opt Options) (Summary, error) {
+	var sum Summary
+	if len(openings) == 0 {
+		return sum, errors.New("no openings")
+	}
+	d := opt.withDefaults()
+	for i, o := range openings {
+		if _, err := playOpening(engine.NewGame(d.Stones, d.MoveLimit), o); err != nil {
+			return sum, fmt.Errorf("opening %d: %w", i+1, err)
+		}
+	}
+	for i := 0; i < 2*len(openings); i++ {
+		opt.Opening = openings[i/2]
 		if err := playMatchGame(a, b, i, opt, &sum); err != nil {
 			return sum, err
 		}
