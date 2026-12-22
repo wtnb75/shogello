@@ -66,12 +66,33 @@ func (s *Store) Save(h kifu.Header, moves []string, res engine.Result, rec Recor
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	f, err := os.OpenFile(filepath.Join(s.dir, "results.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	return path, appendLine(filepath.Join(s.dir, "results.jsonl"), line)
+}
+
+// appendLine appends line and a newline to the file at path. If the file ends
+// in the middle of a line (an earlier write was cut short), it ends that line
+// first, so that the new one stays readable.
+func appendLine(path string, line []byte) (err error) {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
-		return "", err
+		return err
 	}
-	_, werr := f.Write(append(line, '\n'))
-	return path, errors.Join(werr, f.Close())
+	defer func() { err = errors.Join(err, f.Close()) }()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if size := info.Size(); size > 0 {
+		last := make([]byte, 1)
+		if _, err := f.ReadAt(last, size-1); err != nil {
+			return err
+		}
+		if last[0] != '\n' {
+			line = append([]byte{'\n'}, line...)
+		}
+	}
+	_, err = f.Write(append(line, '\n'))
+	return err
 }
 
 // writeFileAtomic writes data to a temporary file next to path and renames it.

@@ -138,3 +138,55 @@ func TestSaveConcurrent(t *testing.T) {
 		t.Errorf("kifu files = %d, want 30", len(entries))
 	}
 }
+
+// saveOver saves one record into a data directory whose results.jsonl already
+// has content, and returns the lines of the file afterwards.
+func saveOver(t *testing.T, content string) []string {
+	t.Helper()
+	dir := t.TempDir()
+	results := filepath.Join(dir, "results.jsonl")
+	if err := os.WriteFile(results, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewStore(dir).Save(testHeader(), testMoves, engine.Draw, testRecord("next", "move_limit")); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(results)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := strings.CutSuffix(string(data), "\n")
+	if !ok || !strings.HasPrefix(got, content) {
+		t.Fatalf("results.jsonl = %q, want %q kept and a final newline", data, content)
+	}
+	return strings.Split(got, "\n")
+}
+
+func checkSavedLine(t *testing.T, line string) {
+	t.Helper()
+	var r Record
+	if err := json.Unmarshal([]byte(line), &r); err != nil || r.Game != "next" {
+		t.Errorf("saved line %q: game = %q, err = %v", line, r.Game, err)
+	}
+}
+
+func TestSaveAfterPartialLine(t *testing.T) {
+	const partial = `{"game":"cut","black":"al`
+	lines := saveOver(t, partial)
+	if len(lines) != 2 || lines[0] != partial {
+		t.Fatalf("lines = %q, want the partial line and the new record", lines)
+	}
+	checkSavedLine(t, lines[1])
+}
+
+func TestSaveAddsNoBlankLine(t *testing.T) {
+	for name, content := range map[string]string{"empty": "", "newline": "{\"game\":\"old\"}\n"} {
+		t.Run(name, func(t *testing.T) {
+			lines := saveOver(t, content)
+			if want := strings.Count(content, "\n") + 1; len(lines) != want {
+				t.Fatalf("lines = %q, want %d", lines, want)
+			}
+			checkSavedLine(t, lines[len(lines)-1])
+		})
+	}
+}
