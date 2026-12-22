@@ -30,6 +30,7 @@ func TestRunShowsStrength(t *testing.T) {
 		{[]string{"--alpha", "0.1", "--beta", "0.1", "--max-games", "2"}, []string{"SPRT", "(of 2)"}},
 		{[]string{"--a", "greedy", "--games", "2"}, []string{"A: greedy, B: random\n", "(of 2)"}},
 		{[]string{"--a", "alphabeta", "--b", "greedy", "--games", "2"}, []string{"A: alphabeta, B: greedy\n", "(of 2)"}},
+		{[]string{"--a", "mcts", "--b", "random", "--games", "2"}, []string{"A: mcts, B: random\n", "(of 2)"}},
 		{[]string{"--move-timeout", "1s", "--games", "2"}, []string{"(of 2)"}},
 	}
 	for _, c := range cases {
