@@ -24,7 +24,9 @@ type GameResult struct {
 }
 
 // Options are the local game settings. Zero or negative Stones and MoveLimit take
-// the defaults (10 and 100). A zero MoveTimeout means no time limit.
+// the defaults (10 and 100). A zero or negative MoveTimeout means no time limit;
+// otherwise it is the deadline of the ctx given to the agents, and a move returned
+// up to 100ms after it still counts.
 type Options struct {
 	Stones      int
 	MoveLimit   int
@@ -54,12 +56,19 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
+// moveGrace is how long after the deadline of a move a returned move still
+// counts, so that an agent which searches until its ctx ends does not lose on time.
+const moveGrace = 100 * time.Millisecond
+
 type choice struct {
 	move engine.Move
 	err  error
+	at   time.Time // when Choose returned
 }
 
-// choose asks the agent for a move. timedOut is true if the time was up.
+// choose asks the agent for a move. timedOut is true if the time was up: no move
+// came within moveGrace after the deadline, or the agent gave up with an error at
+// or after the deadline.
 func choose(agent Agent, s *engine.State, legal []engine.Move, timeout time.Duration) (m engine.Move, timedOut bool, err error) {
 	ctx := context.Background()
 	if timeout > 0 {
@@ -70,17 +79,31 @@ func choose(agent Agent, s *engine.State, legal []engine.Move, timeout time.Dura
 	ch := make(chan choice, 1)
 	go func() {
 		mv, err := agent.Choose(ctx, s.Clone(), slices.Clone(legal))
-		ch <- choice{mv, err}
+		ch <- choice{mv, err, time.Now()}
 	}()
+	var c choice
 	select {
-	case c := <-ch:
-		if ctx.Err() != nil {
+	case c = <-ch:
+	case <-ctx.Done():
+		grace := time.NewTimer(moveGrace)
+		defer grace.Stop()
+		select {
+		case c = <-ch:
+		case <-grace.C:
+			select {
+			case c = <-ch: // both were ready; the time of the answer decides below
+			default:
+				return engine.Move{}, true, nil
+			}
+		}
+	}
+	// Judge by the time of the answer: select picks at random when both are ready.
+	if deadline, ok := ctx.Deadline(); ok {
+		if c.at.Sub(deadline) > moveGrace || (c.err != nil && !c.at.Before(deadline)) {
 			return engine.Move{}, true, nil
 		}
-		return c.move, false, c.err
-	case <-ctx.Done():
-		return engine.Move{}, true, nil
 	}
+	return c.move, false, c.err
 }
 
 func loss(c engine.Color, reason string, moves []string) GameResult {

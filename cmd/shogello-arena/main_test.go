@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"shogello/client"
+	"shogello/engine"
 )
 
 func TestRunShowsStrength(t *testing.T) {
@@ -24,6 +29,7 @@ func TestRunShowsStrength(t *testing.T) {
 			[]string{"H0 accepted: the results favor elo0 = 0 over elo1 = 800"}},
 		{[]string{"--alpha", "0.1", "--beta", "0.1", "--max-games", "2"}, []string{"SPRT", "(of 2)"}},
 		{[]string{"--a", "greedy", "--games", "2"}, []string{"A: greedy, B: random\n", "(of 2)"}},
+		{[]string{"--move-timeout", "1s", "--games", "2"}, []string{"(of 2)"}},
 	}
 	for _, c := range cases {
 		var out, errOut strings.Builder
@@ -36,6 +42,32 @@ func TestRunShowsStrength(t *testing.T) {
 				t.Errorf("%v: output lacks %q:\n%s", c.args, w, out.String())
 			}
 		}
+	}
+}
+
+// lateAgent answers well after the grace that follows its deadline, or at once
+// if it has no deadline.
+type lateAgent struct{}
+
+func (lateAgent) Choose(ctx context.Context, _ *engine.State, legal []engine.Move) (engine.Move, error) {
+	if _, ok := ctx.Deadline(); ok {
+		<-ctx.Done()
+		time.Sleep(500 * time.Millisecond)
+	}
+	return legal[0], nil
+}
+
+func TestRunAppliesMoveTimeout(t *testing.T) {
+	agents["late"] = func(int64) client.Agent { return lateAgent{} }
+	t.Cleanup(func() { delete(agents, "late") })
+
+	var out, errOut strings.Builder
+	args := []string{"--a", "late", "--move-timeout", "200ms", "--games", "2"}
+	if code := run(args, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if want := "A wins 0, B wins 2, draws 0 (of 2)"; !strings.Contains(out.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, out.String())
 	}
 }
 
@@ -53,6 +85,9 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{"--max-games", "-1"},
 		{"--games", "10", "--max-games", "20"},
 		{"--games", "2", "--kifu-dir", ""},
+		{"--games", "2", "--move-timeout", "-1s"},
+		{"--games", "2", "--move-timeout", "1"},
+		{"--gen-openings", filepath.Join(t.TempDir(), "o.txt"), "--move-timeout", "1s"},
 	}
 	for _, args := range cases {
 		var out, errOut strings.Builder
