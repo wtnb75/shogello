@@ -57,7 +57,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.Float64Var(&sprt.Beta, "beta", 0.05, "SPRT: false negative rate; setting it runs an SPRT")
 	fs.IntVar(&sprt.MaxGames, "max-games", 1000, "SPRT: give up after this many games; setting it runs an SPRT")
 	kifuDir := fs.String("kifu-dir", "", "write the record of every game to this directory")
-	verify := fs.String("verify", "", "instead of playing, parse every .kifu file in this directory")
+	verify := fs.String("verify", "", "instead of playing, parse every .kifu file in this directory (no other flags)")
 	openingsFile := fs.String("openings", "", "play two games from each opening of this file, swapping colors (not with --games or the SPRT flags)")
 	genFile := fs.String("gen-openings", "", "instead of playing, write a set of openings to this file")
 	count := fs.Int("openings-count", opening.DefaultCount, "with --gen-openings: openings to make")
@@ -83,7 +83,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		names = append(names, f.Name)
 	})
 	// An empty value would silently do something else than asked.
-	for _, name := range []string{"kifu-dir", "openings", "gen-openings", "book"} {
+	for _, name := range []string{"kifu-dir", "openings", "gen-openings", "book", "verify"} {
 		if given[name] && fs.Lookup(name).Value.String() == "" {
 			printf(stderr, "error: --%s must not be empty\n", name)
 			return 2
@@ -104,18 +104,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 		cfg := opening.Config{Plies: *plies, Count: *count, Seed: *seed}
 		return generate(*genFile, *bookFile, cfg, stdout, stderr)
 	}
+	if given["verify"] {
+		// Ignoring a flag would silently do something else than asked.
+		for _, name := range names {
+			if name != "verify" {
+				printf(stderr, "error: --%s cannot be used with --verify\n", name)
+				return 2
+			}
+		}
+		return verifyDir(*verify, stdout, stderr)
+	}
 	for _, name := range []string{"openings-count", "opening-plies", "book"} {
 		if given[name] {
 			printf(stderr, "error: --%s needs --gen-openings\n", name)
 			return 2
 		}
-	}
-	if *verify != "" {
-		if given["openings"] {
-			printf(stderr, "error: --openings cannot be used with --verify\n")
-			return 2
-		}
-		return verifyDir(*verify, stdout, stderr)
 	}
 	useSPRT := false
 	for _, name := range names {
