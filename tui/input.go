@@ -49,16 +49,22 @@ func NewInput(s *engine.State, ascii bool) Input {
 	return in
 }
 
-// SetPosition replaces the position and drops any selection; the cursor stays.
-// It copies what it needs, so s may change afterwards.
+// SetPosition replaces the position and drops any selection and the marks of
+// SetFlipped; the cursor stays. It copies what it needs, so s may change
+// afterwards.
 func (in *Input) SetPosition(s *engine.State) {
 	for q := range in.board.Pieces {
 		in.board.Pieces[q] = s.At(engine.Square(q))
 	}
+	in.board.Flipped = [engine.NumSq]bool{}
 	in.turn = s.Turn()
 	in.legal = s.Legal()
 	in.mode, in.note = choosingPiece, ""
 }
+
+// SetFlipped marks the pieces that changed sides by the last move. A position
+// does not tell them, so the caller gives them after SetPosition.
+func (in *Input) SetFlipped(flipped [engine.NumSq]bool) { in.board.Flipped = flipped }
 
 // Cursor returns the square under the cursor.
 func (in Input) Cursor() engine.Square { return in.cursor }
@@ -179,7 +185,8 @@ func (in Input) Status() string {
 
 // Board renders the position in cells of six columns: the four of a replay cell
 // between the brackets of the cursor. The fourth column of those four marks the
-// selected piece and the squares that it can go to.
+// selected piece and the squares that it can go to. The column of the right
+// bracket has "*" on a flipped piece, unless the cursor is there.
 func (in Input) Board() string {
 	var targets [engine.NumSq]bool
 	for _, m := range in.legal {
@@ -188,16 +195,20 @@ func (in Input) Board() string {
 		}
 	}
 	return in.board.draw(6, func(q engine.Square) string {
-		left, right, mark := " ", " ", " "
-		if q == in.cursor {
-			left, right = "[", "]"
-		}
+		mark := " "
 		switch {
 		case targets[q]:
 			mark = "#"
 		case (in.mode == choosingSquare || in.mode == askingPromotion) && q == in.from:
 			mark = "="
 		}
-		return left + in.board.styled(q, in.board.piece(q)+mark) + right
+		text := in.board.piece(q) + mark
+		switch {
+		case q == in.cursor:
+			return "[" + in.board.styled(q, text) + "]"
+		case in.board.Flipped[q] && in.board.Pieces[q].Kind != engine.NoPiece:
+			return " " + in.board.styled(q, text+"*")
+		}
+		return " " + in.board.styled(q, text) + " "
 	})
 }

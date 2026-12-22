@@ -189,7 +189,7 @@ func (m *playModel) play(mv engine.Move) {
 	// Clipped, so that an older model keeps its positions.
 	m.states = append(slices.Clip(m.states), s)
 	m.frames = append(slices.Clip(m.frames), f)
-	m.input.SetPosition(s)
+	setInput(&m.input, s, &f)
 	if m.over() {
 		m.save()
 	}
@@ -211,7 +211,7 @@ func (m *playModel) undo() tea.Cmd {
 	}
 	m.stop()
 	m.states, m.frames = m.states[:i+1], m.frames[:i+1]
-	m.input.SetPosition(m.states[i])
+	setInput(&m.input, m.states[i], &m.frames[i])
 	m.failure, m.saved = "", ""
 	return nil
 }
@@ -344,7 +344,7 @@ func (m playModel) View() tea.View {
 		m.status(),
 		result,
 		m.saved,
-		tui.InputHelp + "  " + ownerLegend(m.ascii),
+		tui.InputHelp + "  " + legend(m.ascii),
 		"u 待った  q 終了",
 	}, "\n"))
 	v.AltScreen = true

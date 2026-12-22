@@ -84,10 +84,15 @@ func (c *challenge) play(mv engine.Move) {
 	c.moves = append(c.moves, mv)
 }
 
+// showLast sets the last position to the input.
+func (c *challenge) showLast() {
+	setInput(&c.input, c.states[len(c.states)-1], &c.frames[len(c.frames)-1])
+}
+
 // truncate goes back to the position after n moves.
 func (c *challenge) truncate(n int) {
 	c.states, c.frames, c.moves = c.states[:n+1], c.frames[:n+1], c.moves[:n]
-	c.input.SetPosition(c.states[n])
+	c.showLast()
 }
 
 // undo takes back the last move of the user and the reply to it.
@@ -167,7 +172,7 @@ func (m tsumeModel) attack(mv engine.Move) (tea.Model, tea.Cmd) {
 	default:
 		c.phase = thinking
 	}
-	c.input.SetPosition(s)
+	c.showLast()
 	if c.phase != thinking {
 		return m, nil
 	}
@@ -207,7 +212,7 @@ func (m tsumeModel) receive(msg replyMsg) tsumeModel {
 		return m
 	}
 	c.play(d.reply)
-	c.input.SetPosition(c.states[len(c.states)-1])
+	c.showLast()
 	if d.verdict == mate.NoMate {
 		c.phase = wrong
 		return m
@@ -261,7 +266,7 @@ func (m tsumeModel) challengeView() tea.View {
 		lastMoveLine(f),
 		c.status(),
 		"",
-		tui.InputHelp + "  " + ownerLegend(m.ascii),
+		tui.InputHelp + "  " + legend(m.ascii),
 		"u 1手戻す  h 解を見る  v 閲覧に戻る  q 終了",
 	}, "\n"))
 	v.AltScreen = true

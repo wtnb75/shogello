@@ -230,10 +230,12 @@ func (m *reviewModel) fork() {
 		return
 	}
 	m.playing = false
+	in := tui.NewInput(s, m.ascii)
+	in.SetFlipped(m.frames[m.pos].flipped)
 	m.br = &branch{
 		line:   []ply{{state: s}},
 		frames: []frame{m.frames[m.pos]},
-		input:  tui.NewInput(s, m.ascii),
+		input:  in,
 	}
 }
 
@@ -245,7 +247,7 @@ func (m *reviewModel) pressBranch(key tea.KeyPressMsg) {
 		if n := len(m.br.line) - 1; n > 0 {
 			b := *m.br
 			b.line, b.frames = b.line[:n], b.frames[:n]
-			b.input.SetPosition(b.line[n-1].state)
+			setInput(&b.input, b.line[n-1].state, &b.frames[n-1])
 			m.br = &b
 		}
 	case "p":
@@ -279,7 +281,7 @@ func (m *reviewModel) play(mv engine.Move) {
 	// Clipped, so that an older model keeps its positions.
 	b.line = append(slices.Clip(b.line), ply{s, mv})
 	b.frames = append(slices.Clip(b.frames), f)
-	b.input.SetPosition(s)
+	setInput(&b.input, s, &f)
 	m.br = &b
 }
 
@@ -369,7 +371,7 @@ func (m *reviewModel) branchLines() []string {
 		status,
 	}, m.mateLines(), []string{
 		m.suggestionLine(),
-		tui.InputHelp + "  " + ownerLegend(m.ascii),
+		tui.InputHelp + "  " + legend(m.ascii),
 		"u 1手戻す  a 候補手  p 候補手を指す  v 本譜に戻る  q 終了",
 	})
 }

@@ -446,3 +446,35 @@ func TestDropKeyKeepsSelectionWithoutDrop(t *testing.T) {
 		t.Errorf("status %q, targets %v", in.Status(), targets(t, in))
 	}
 }
+
+// A flip is marked in the right column of the cell, beside the marks of the
+// selection and the targets. The cursor takes that column.
+func TestFlippedMarkOnInput(t *testing.T) {
+	// The black rook on 5五 can capture the white pawn on 5三.
+	s := position(t, "k8/9/4p4/9/4R4/9/9/9/8K b 0 0 0 100")
+	var flipped [engine.NumSq]bool
+	for _, q := range []engine.Square{at(5, 5), at(5, 3), at(9, 1), at(5, 4)} {
+		flipped[q] = true
+	}
+	in := NewInput(s, false)
+	in.SetFlipped(flipped)
+	check := func(q engine.Square, want string) {
+		t.Helper()
+		if got := cell(t, in, q); got != want {
+			t.Errorf("square %d: %q, want %q", q, got, want)
+		}
+	}
+	check(at(9, 1), " v玉 *")
+	check(at(5, 4), "  .   ") // no piece, no mark
+	in, _ = choose(t, in, at(5, 5))
+	check(at(5, 5), "[ 飛=]")
+	check(at(5, 3), " v歩#*")
+	in = moveTo(t, in, at(5, 3))
+	check(at(5, 3), "[v歩#]")
+	check(at(5, 5), "  飛=*")
+
+	in.SetPosition(s)
+	if board := ansi.Strip(in.Board()); strings.Contains(board, "*") {
+		t.Errorf("marks left for a new position:\n%s", board)
+	}
+}
