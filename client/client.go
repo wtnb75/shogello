@@ -14,6 +14,9 @@ import (
 
 type session struct {
 	ws *websocket.Conn
+	// unanswered is set while the last move sent may still be rejected with
+	// unknown_game because its game ended before the server got it.
+	unanswered bool
 }
 
 func (c *session) send(ctx context.Context, msg any) error {
@@ -24,19 +27,28 @@ func (c *session) send(ctx context.Context, msg any) error {
 	return c.ws.Write(ctx, websocket.MessageText, data)
 }
 
+// recv returns the next message, turning an error message into an error. It skips
+// the unknown_game that answers a move for an ended game; it can arrive just
+// before end or after it.
 func (c *session) recv(ctx context.Context) (any, error) {
-	_, data, err := c.ws.Read(ctx)
-	if err != nil {
-		return nil, err
+	for {
+		_, data, err := c.ws.Read(ctx)
+		if err != nil {
+			return nil, err
+		}
+		msg, err := proto.Decode(data)
+		if err != nil {
+			return nil, err
+		}
+		e, ok := msg.(proto.ErrorMsg)
+		if !ok {
+			return msg, nil
+		}
+		if e.Code != proto.CodeUnknownGame || !c.unanswered {
+			return nil, fmt.Errorf("server error %s: %s", e.Code, e.Message)
+		}
+		c.unanswered = false
 	}
-	msg, err := proto.Decode(data)
-	if err != nil {
-		return nil, err
-	}
-	if e, ok := msg.(proto.ErrorMsg); ok {
-		return nil, fmt.Errorf("server error %s: %s", e.Code, e.Message)
-	}
-	return msg, nil
 }
 
 // Run connects to a server (for example ws://localhost:8080/ws), plays games games
@@ -95,6 +107,7 @@ func parseResult(s string) engine.Result {
 
 func (c *session) playGame(ctx context.Context, m proto.Matched, agent Agent) (GameResult, error) {
 	state := engine.NewGame(m.Stones, m.MoveLimit)
+	c.unanswered = false // a late reply to the last game's move precedes matched
 	for {
 		msg, err := c.recv(ctx)
 		if err != nil {
@@ -114,6 +127,7 @@ func (c *session) playGame(ctx context.Context, m proto.Matched, agent Agent) (G
 			if err := c.send(ctx, proto.MoveMsg{Game: m.Game, Move: text}); err != nil {
 				return GameResult{}, err
 			}
+			c.unanswered = true
 		default:
 			return GameResult{}, fmt.Errorf("unexpected %T during a game", msg)
 		}

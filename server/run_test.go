@@ -5,10 +5,12 @@ import (
 	"math/rand"
 	"os"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	sdk "shogello/client"
+	"shogello/engine"
 	"shogello/kifu"
 	"shogello/proto"
 )
@@ -89,5 +91,75 @@ func TestIllegalMoveIsNotInMoves(t *testing.T) {
 	}
 	if !slices.Equal(end.Moves, played) || !slices.Equal(res.Moves, played) {
 		t.Errorf("end.moves = %v, Run moves = %v, want %v", end.Moves, res.Moves, played)
+	}
+}
+
+// gatedAgent reports its first turn on thinking and then waits for release.
+type gatedAgent struct {
+	sdk.Agent
+	once              sync.Once
+	thinking, release chan struct{}
+}
+
+func (a *gatedAgent) Choose(ctx context.Context, s *engine.State, legal []engine.Move) (engine.Move, error) {
+	a.once.Do(func() {
+		close(a.thinking)
+		<-a.release
+	})
+	return a.Agent.Choose(ctx, s, legal)
+}
+
+func TestRunGoesOnAfterMoveForEndedGame(t *testing.T) {
+	ts := newTestServer(t)
+	agent := &gatedAgent{Agent: sdk.NewRandomAgent(1), thinking: make(chan struct{}), release: make(chan struct{})}
+	first := ts.dial(t, "first")
+	first.send(proto.Queue{})
+
+	ch := make(chan runResult, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		res, err := sdk.Run(ctx, ts.url, "sdk", agent, 2)
+		ch <- runResult{res, err}
+	}()
+
+	m, ok := first.recv().(proto.Matched)
+	if !ok {
+		t.Fatalf("expected matched, got %+v", m)
+	}
+	if m.Color == proto.ColorBlack {
+		turn := first.recvTurn()
+		first.send(proto.MoveMsg{Game: turn.Game, Move: turn.Legal[0]})
+	}
+	// The opponent leaves while the agent is thinking: its move arrives after the game.
+	select {
+	case <-agent.thinking:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the agent got no turn")
+	}
+	_ = first.ws.CloseNow()
+	ts.Wait()
+	close(agent.release)
+
+	second := ts.dial(t, "second")
+	second.send(proto.Queue{})
+	for playing := true; playing; {
+		switch msg := second.recv().(type) {
+		case proto.Matched:
+		case proto.Turn:
+			second.send(proto.MoveMsg{Game: msg.Game, Move: msg.Legal[0]})
+		case proto.End:
+			playing = false
+		default:
+			t.Fatalf("unexpected %+v", msg)
+		}
+	}
+
+	r := <-ch
+	if r.err != nil || len(r.results) != 2 {
+		t.Fatalf("Run = %+v, %v", r.results, r.err)
+	}
+	if r.results[0].Reason != proto.ReasonDisconnect {
+		t.Errorf("first game ended by %q, want disconnect", r.results[0].Reason)
 	}
 }
