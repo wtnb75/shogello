@@ -50,13 +50,16 @@ func newTsumeModel(text string, ascii bool) (tsumeModel, error) {
 	return tsumeModel{problems: problems, ascii: ascii, maxNodes: defaultMaxNodes}, nil
 }
 
-// readProblem reads a line and plays its solution. The side to move and the
-// length of the mate are taken from the position and the solution.
+// readProblem reads a line and plays its solution, which has to end in a mate.
+// The side to move and the length of the mate are taken from the position and
+// the solution; "turn" and "plies" are optional and have to agree with them.
 func readProblem(line string) (mateProblem, error) {
 	var in struct {
 		Position string   `json:"position"`
 		Solution []string `json:"solution"`
 		Source   string   `json:"source"`
+		Turn     *string  `json:"turn"`
+		Plies    *int     `json:"plies"`
 	}
 	if err := json.Unmarshal([]byte(line), &in); err != nil {
 		return mateProblem{}, err
@@ -64,6 +67,10 @@ func readProblem(line string) (mateProblem, error) {
 	s, err := engine.ParsePosition(in.Position)
 	if err != nil {
 		return mateProblem{}, err
+	}
+	attacker := s.Turn()
+	if in.Turn != nil && *in.Turn != attacker.String() {
+		return mateProblem{}, fmt.Errorf("turn is %q, but %v is to move", *in.Turn, attacker)
 	}
 	if len(in.Solution) == 0 {
 		return mateProblem{}, errors.New("no solution")
@@ -89,6 +96,13 @@ func readProblem(line string) (mateProblem, error) {
 		}
 		frames = append(frames, f)
 		moves = append(moves, mv)
+	}
+	if in.Plies != nil && *in.Plies != len(moves) {
+		return mateProblem{}, fmt.Errorf("plies is %d, but the solution has %d moves", *in.Plies, len(moves))
+	}
+	// A win on pieces at the move limit is not a mate.
+	if s.Result() != winOf(attacker) || s.EndReason() == engine.MoveLimitReached {
+		return mateProblem{}, errors.New("the solution does not end in a mate")
 	}
 	return mateProblem{frames: frames, source: printable(in.Source), start: start, moves: moves}, nil
 }

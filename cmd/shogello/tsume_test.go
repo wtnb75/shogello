@@ -1,11 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"shogello/engine"
 )
 
 // Problems as shogello-tsume wrote them.
@@ -179,6 +182,65 @@ func TestTsumeRun(t *testing.T) {
 	}
 }
 
+// cut leaves only the first move of the solution of mate3Black, which does not
+// end the game.
+func cut(line string) string {
+	line = strings.Replace(line, `,"６一石打","４一金(42)"`, "", 1)
+	return strings.Replace(line, `"plies":3`, `"plies":1`, 1)
+}
+
+// atMoveLimit makes the first move of mate3Black reach the move limit, where
+// Black wins on pieces.
+func atMoveLimit(line string) string {
+	return strings.Replace(cut(line), " 8 100", " 8 9", 1)
+}
+
+// The fixture of the move limit has to be a win of the attacker, or it would
+// only test that a solution that does not win is refused.
+func TestTsumeMoveLimitFixture(t *testing.T) {
+	var in struct {
+		Position string
+		Solution []string
+	}
+	if err := json.Unmarshal([]byte(atMoveLimit(mate3Black)), &in); err != nil {
+		t.Fatal(err)
+	}
+	s, err := engine.ParsePosition(in.Position)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Solution) != 1 {
+		t.Fatalf("solution %v", in.Solution)
+	}
+	mv, err := s.ParseMove(in.Solution[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(mv); err != nil {
+		t.Fatal(err)
+	}
+	if s.Result() != engine.BlackWin || s.EndReason() != engine.MoveLimitReached {
+		t.Fatalf("result %v, reason %v", s.Result(), s.EndReason())
+	}
+}
+
+func TestTsumeValidLines(t *testing.T) {
+	bare := strings.Replace(mate3Black, `"turn":"black","plies":3,`, "", 1)
+	if bare == mate3Black {
+		t.Fatal("turn and plies were not removed")
+	}
+	for name, line := range map[string]string{
+		"as shogello-tsume writes it, black": mate3Black,
+		"as shogello-tsume writes it, white": mate1White,
+		"without turn and plies":             bare,
+		"mate by no legal move":              noMoves1,
+	} {
+		if _, err := newTsumeModel(line+"\n", false); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestTsumeInvalidFile(t *testing.T) {
 	start := func(tea.Model) error {
 		t.Error("started")
@@ -202,6 +264,13 @@ func TestTsumeInvalidFile(t *testing.T) {
 		{"control characters in a move", replace("６一石打", `\u001b[2J`), "line 2: "},
 		{"control characters in a position", replace(" b 11", ` \u001b[2J 11`), "line 2: "},
 		{"control characters outside a string", line2("\x1b[2J"), "line 2: "},
+		{"wrong turn", replace(`"turn":"black"`, `"turn":"white"`), `line 2: turn is "white", but black is to move`},
+		{"empty turn", replace(`"turn":"black"`, `"turn":""`), `line 2: turn is "", but black is to move`},
+		{"control characters in the turn", replace(`"turn":"black"`, `"turn":"\u001b[2J"`), "line 2: turn is "},
+		{"wrong plies", replace(`"plies":3`, `"plies":1`), "line 2: plies is 1, but the solution has 3 moves"},
+		{"zero plies", replace(`"plies":3`, `"plies":0`), "line 2: plies is 0, but the solution has 3 moves"},
+		{"no mate", line2(cut(mate3Black)), "line 2: the solution does not end in a mate"},
+		{"win at the move limit", line2(atMoveLimit(mate3Black)), "line 2: the solution does not end in a mate"},
 		{"empty file", "", "no problem"},
 	} {
 		var stderr strings.Builder

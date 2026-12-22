@@ -262,7 +262,8 @@ func (m tsumeModel) challengeView() tea.View {
 		stonesLine(f, engine.White),
 		c.input.Board(),
 		stonesLine(f, engine.Black),
-		fmt.Sprintf("手数: %d/%d手", len(c.moves), len(p.moves)),
+		// A reply that escapes the last move of the problem is not counted.
+		fmt.Sprintf("手数: %d/%d手", min(len(c.moves), len(p.moves)), len(p.moves)),
 		lastMoveLine(f),
 		c.status(),
 		"",
