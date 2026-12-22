@@ -14,7 +14,7 @@ task build                                   # bin/ に 7 つのコマンドを�
 ./bin/shogello-arena --elo0 0 --elo1 50      # SPRT で決着が付くまで対局する
 ./bin/shogello-arena --games 10 --kifu-dir ./kifu  # 対局の棋譜を書き出す
 ./bin/shogello-stats --data-dir ./data       # サーバの対局結果を集計する
-./bin/shogello-replay ./data/kifu/<棋譜>.kifu  # 棋譜を盤面で見返す
+./bin/shogello replay ./data/kifu/<棋譜>.kifu  # 棋譜を盤面で見返す
 ./bin/shogello-book --kifu-dir ./data/kifu --out book.json  # 棋譜から定石を作る
 ./bin/shogello-tsume --kifu-dir ./data/kifu --out tsume.jsonl  # 棋譜から詰み問題を作る
 ```
@@ -66,7 +66,7 @@ AI の版は区別しないので、版ごとに比べるときは名前に版�
 
 ## 棋譜のリプレイ
 
-`shogello-replay [--ascii] <棋譜ファイル>` は、棋譜を端末の盤面で 1 手ずつ見返す。盤面、手番、持ち石、先手・後手の名前、手数、直前の手、結果を表示する。
+`shogello replay [--ascii] <棋譜ファイル>` は、棋譜を端末の盤面で 1 手ずつ見返す。盤面、手番、持ち石、先手・後手の名前、手数、直前の手、結果を表示する。
 
 | キー | 操作 |
 |---|---|
