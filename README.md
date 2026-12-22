@@ -92,6 +92,20 @@ sum, err := client.MatchOpenings(a, b, openings, client.Options{})
 
 `client.NewRandomAgent(seed)` は強さの基準用のランダム AI。`client.NewGreedyAgent(seed)` はもう一段上の基準の 1 手読み AI で、即勝ちの手があれば指し、次の 1 手で自分の王が取られる・反転される手を避け（全部そうなら避けない）、指した後の盤上の駒数差（石を含み、持ち石は除く）が最大の手を選ぶ。同点は乱数で選び、同じ seed なら同じように指す。
 
+## 詰み探索
+
+`mate.Solver` は、手番の側が王の脅しを続けて勝てるかを調べるソルバー（df-pn）。`Agent` とは別の部品で、今の AI は使っていない。
+
+```go
+r := (&mate.Solver{MaxNodes: 100000}).Solve(ctx, state) // state は変更されない
+// r.Verdict は mate.Mate / mate.NoMate / mate.Unknown、詰みなら r.Moves が詰ます手順
+```
+
+- 攻め方の手は、即勝ちの手と、次の 1 手で相手の王を取る・反転させる脅しになる手だけ。受け方は全合法手で、即勝ちの手があれば詰まない。合法手が無くなった側はルールどおり負けなので、王を取らずに手順が終わることもある。
+- `NoMate` は「脅しの連続では詰まない」という意味で、脅さない手を挟めば勝てる可能性は残る。手数上限までに勝てない手順も詰みにしない。
+- 節点数の上限（`MaxNodes`、0 は無制限）か `ctx` の打ち切りに達すると `Unknown`。
+- 手順の受けの手は、探索で見つけた証明の中で最も長く粘る手。手順は最短とは限らず、受けも最善とは限らない。
+
 ## 定石
 
 `client.NewBookAgent(b, inner, seed, client.BookOptions{})` は、定石にある局面では定石の手を指し、無い局面と深さの上限を超えた後は `inner` に任せる AI。定石は序盤（20 手程度）に限る想定で、深さの上限の既定は 20 手（両者の合計）。
