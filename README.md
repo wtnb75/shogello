@@ -18,6 +18,7 @@ task build                                   # bin/ に 7 つのコマンドを�
 ./bin/shogello-book --kifu-dir ./data/kifu --out book.json  # 棋譜から定石を作る
 ./bin/shogello-tsume --kifu-dir ./data/kifu --out tsume.jsonl  # 棋譜から詰み問題を作る
 ./bin/shogello tsume tsume.jsonl             # 詰み問題を盤面で見る・解く
+./bin/shogello play --ai mcts --side white   # 端末で AI と対戦する
 ```
 
 `shogello-arena` は AI を `--a`、`--b` で選び（`random`、`greedy`、`alphabeta`、`mcts`。既定はどちらも `random`）、A の勝率（引き分けは 0.5 勝）、95% 信頼区間（Wilson 区間）、推定レーティング差（Elo、全勝・全敗では ±Inf）を表示する。
@@ -82,6 +83,26 @@ AI の版は区別しないので、版ごとに比べるときは名前に版�
 - 直前の手で寝返った駒には `*` が付く。色が使える端末では、後手と寝返った駒に色も付く。
 - 結果は盤面から判定する。反則や時間切れなど、盤上で決着していない棋譜は `まで…` の行を表示し、その行も無ければ「未決着」。
 - 読めない棋譜は、行番号と理由を出して 0 以外で終了する。
+
+## AI との対戦
+
+`shogello play [--ai <名前>] [--side black|white] [--kifu-dir <dir>] [--ascii]` は、サーバを使わずに端末で AI と対戦する。
+
+- `--ai` は相手の AI（`random`、`greedy`、`alphabeta`、`mcts`。既定 `alphabeta`）、`--side` は自分の先後（`black` が先手。既定 `black`）。知らない値は終了コード 2 になる。
+- 持ち時間は無い。`alphabeta` は `client.DefaultSearchDepth`（3）手まで読み、`mcts` は `client.DefaultPlayouts`（500）回の試行で指す。AI の思考中は「考え中」と表示し、キー操作は受け付ける。
+- 持ち石は 10、手数上限は 100。
+
+| キー | 操作 |
+|---|---|
+| ←/→/↑/↓、Enter | カーソルを動かし、駒と行き先を選んで指す（成れる手は y/n で答える） |
+| s | 石を打つ |
+| Esc | 選択を取り消す |
+| u | 待った（自分の直前の手の前に戻す） |
+| q | 終了（Ctrl+C も同じ） |
+
+- `u` は AI の思考中も終局後も使える。戻した手への AI の返事は指されない。
+- `--kifu-dir <dir>` を指定すると、終局したときに棋譜を `<dir>/<対局を始めた日時（UTC）>-play.kifu`（v1 形式。自分の欄は `あなた`、相手の欄は AI の名前）に書き出す。ディレクトリが無ければ作る。終局後に `u` で戻して指し直し、また終局すると、同じファイルを置き換える。一度も終局していない対局は保存しない。終局後に `u` で戻してそのまま終了すると、戻す前の棋譜が残る。
+- 盤面の駒と `--ascii` はリプレイと同じ。寝返りの `*` は付かない。
 
 ## AI を書く
 
