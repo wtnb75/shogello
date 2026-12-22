@@ -165,6 +165,7 @@ func (g *game) finish(out outcome) {
 		if p.game == g {
 			p.game = nil
 			p.state = stIdle
+			g.srv.armIdle(p)
 		}
 	}
 	g.srv.mu.Unlock()

@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"log/slog"
 	mrand "math/rand"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -20,6 +22,10 @@ type Config struct {
 	Stones      int           // stones in hand per player
 	MoveLimit   int           // moves per game (default 100)
 	MoveTimeout time.Duration // time to answer a turn (default 10s)
+
+	HelloTimeout time.Duration // time from connecting to hello (default 10s)
+	IdleTimeout  time.Duration // time in the queue, or silent outside a game (default 1h)
+	MaxConns     int           // simultaneous connections (default 100)
 }
 
 // Server matches clients in pairs and runs their games.
@@ -27,19 +33,29 @@ type Server struct {
 	cfg   Config
 	store *Store
 
-	mu    sync.Mutex // guards queue, rng and every conn.state / conn.game
+	mu    sync.Mutex // guards queue, conns, rng and the guarded fields of every conn
 	queue []*conn
+	conns int // connections being served
 	rng   *mrand.Rand
 	games sync.WaitGroup // running games
 }
 
-// New returns a server. Zero MoveLimit and MoveTimeout take their defaults.
+// New returns a server. Zero limits and timeouts take their defaults.
 func New(cfg Config) *Server {
 	if cfg.MoveLimit <= 0 {
 		cfg.MoveLimit = 100
 	}
 	if cfg.MoveTimeout <= 0 {
 		cfg.MoveTimeout = 10 * time.Second
+	}
+	if cfg.HelloTimeout <= 0 {
+		cfg.HelloTimeout = 10 * time.Second
+	}
+	if cfg.IdleTimeout <= 0 {
+		cfg.IdleTimeout = time.Hour
+	}
+	if cfg.MaxConns <= 0 {
+		cfg.MaxConns = 100
 	}
 	return &Server{cfg: cfg, store: NewStore(cfg.DataDir), rng: mrand.New(mrand.NewSource(time.Now().UnixNano()))}
 }
@@ -75,6 +91,7 @@ const (
 	stIdle
 	stQueued
 	stPlaying
+	stClosing // timed out, about to be disconnected
 )
 
 type conn struct {
@@ -86,8 +103,10 @@ type conn struct {
 	done chan struct{}
 	once sync.Once
 
-	state connState // guarded by Server.mu
-	game  *game     // guarded by Server.mu
+	state    connState   // guarded by Server.mu
+	game     *game       // guarded by Server.mu
+	timer    *time.Timer // guarded by Server.mu; the pending timeout, if any
+	timerGen uint64      // guarded by Server.mu; tells a stopped timer it is stale
 }
 
 func newConn(ws *websocket.Conn) *conn {
@@ -128,6 +147,11 @@ func (c *conn) writeLoop() {
 	for {
 		select {
 		case data := <-c.out:
+			if data == nil { // queued by kick
+				_ = c.ws.Close(websocket.StatusPolicyViolation, "timed out")
+				c.close()
+				return
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			err := c.ws.Write(ctx, websocket.MessageText, data)
 			cancel()
@@ -143,7 +167,91 @@ func (c *conn) writeLoop() {
 
 func (c *conn) sendError(code, msg string) { c.send(proto.ErrorMsg{Code: code, Message: msg}) }
 
+// kick sends a last error and disconnects once it has been written.
+func (c *conn) kick(code, msg string) {
+	c.sendError(code, msg)
+	select {
+	case c.out <- nil:
+	case <-c.done:
+	default:
+		c.close()
+	}
+}
+
+// arm replaces the timeout of c: after d it is disconnected with code. s.mu is held.
+func (s *Server) arm(c *conn, d time.Duration, code, msg string) {
+	s.disarm(c)
+	if c.closed() {
+		return // a timer would only keep the dead connection in memory
+	}
+	gen := c.timerGen
+	c.timer = time.AfterFunc(d, func() { s.expire(c, gen, code, msg) })
+}
+
+// armIdle starts the idle timeout of c. s.mu is held.
+func (s *Server) armIdle(c *conn) {
+	s.arm(c, s.cfg.IdleTimeout, proto.CodeIdleTimeout, "idle for too long")
+}
+
+// disarm cancels the timeout of c. s.mu is held.
+func (s *Server) disarm(c *conn) {
+	c.timerGen++
+	if c.timer != nil {
+		c.timer.Stop()
+		c.timer = nil
+	}
+}
+
+func (s *Server) expire(c *conn, gen uint64, code, msg string) {
+	s.mu.Lock()
+	if gen != c.timerGen { // cancelled or replaced while waiting for the lock
+		s.mu.Unlock()
+		return
+	}
+	s.disarm(c)
+	s.dequeue(c)
+	c.state = stClosing
+	name := c.name
+	s.mu.Unlock()
+	slog.Info("disconnecting", "code", code, "session", c.session, "name", name)
+	c.kick(code, msg)
+}
+
+// dequeue removes c from the queue if it is there. s.mu is held.
+func (s *Server) dequeue(c *conn) {
+	for i, q := range s.queue {
+		if q == c {
+			s.queue = slices.Delete(s.queue, i, i+1)
+			return
+		}
+	}
+}
+
+// acquire reserves a connection slot.
+func (s *Server) acquire() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.conns >= s.cfg.MaxConns {
+		return false
+	}
+	s.conns++
+	return true
+}
+
+func (s *Server) release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.conns--
+}
+
 func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
+	if !s.acquire() {
+		slog.Warn("connection refused: too many connections", "remote", r.RemoteAddr, "max-conns", s.cfg.MaxConns)
+		w.Header().Set("Connection", "close")
+		http.Error(w, "too many connections", http.StatusServiceUnavailable)
+		return
+	}
+	defer s.release()
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -152,12 +260,16 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	c := newConn(ws)
 	go c.writeLoop()
 	defer s.onClose(c)
+	s.mu.Lock()
+	s.arm(c, s.cfg.HelloTimeout, proto.CodeHelloTimeout, "no hello in time")
+	s.mu.Unlock()
 
 	for {
 		_, data, err := ws.Read(r.Context())
 		if err != nil {
 			return
 		}
+		s.touch(c)
 		msg, err := proto.Decode(data)
 		if err != nil {
 			c.sendError(proto.CodeBadMessage, err.Error())
@@ -167,20 +279,46 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// touch restarts the idle timeout of a connection that is neither queued nor
+// playing: it has just sent something.
+func (s *Server) touch(c *conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c.state == stIdle {
+		s.armIdle(c)
+	}
+}
+
+// greet records the name of a new client. It returns the state c was in.
+func (s *Server) greet(c *conn, name string) connState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := c.state
+	if st == stNew {
+		c.name, c.state = name, stIdle
+		s.armIdle(c)
+	}
+	return st
+}
+
 func (s *Server) handle(c *conn, msg any) {
 	s.mu.Lock()
 	st := c.state
 	s.mu.Unlock()
+	if st == stClosing {
+		return
+	}
 
 	switch m := msg.(type) {
 	case proto.Hello:
-		if st != stNew {
+		switch s.greet(c, m.Name) {
+		case stNew:
+		case stClosing:
+			return
+		default:
 			c.sendError(proto.CodeBadMessage, "already greeted")
 			return
 		}
-		s.mu.Lock()
-		c.name, c.state = m.Name, stIdle
-		s.mu.Unlock()
 		c.send(proto.Welcome{Session: c.session})
 	case proto.Queue:
 		s.enqueue(c)
@@ -207,6 +345,9 @@ func (s *Server) enqueue(c *conn) {
 		s.mu.Unlock()
 		c.sendError(proto.CodeBusy, "already queued or playing")
 		return
+	case stClosing:
+		s.mu.Unlock()
+		return
 	}
 
 	var opp *conn
@@ -221,6 +362,7 @@ func (s *Server) enqueue(c *conn) {
 	if opp == nil {
 		c.state = stQueued
 		s.queue = append(s.queue, c)
+		s.armIdle(c) // not restarted by later messages: it limits the wait
 		s.mu.Unlock()
 		return
 	}
@@ -232,6 +374,8 @@ func (s *Server) enqueue(c *conn) {
 	g := newGame(s, black, white)
 	black.state, white.state = stPlaying, stPlaying
 	black.game, white.game = g, g
+	s.disarm(black) // only the move timeout applies during a game
+	s.disarm(white)
 	s.games.Add(1)
 	s.mu.Unlock()
 	go func() {
@@ -259,12 +403,8 @@ func (s *Server) routeMove(c *conn, m proto.MoveMsg) {
 func (s *Server) onClose(c *conn) {
 	c.close()
 	s.mu.Lock()
-	for i, q := range s.queue {
-		if q == c {
-			s.queue = append(s.queue[:i], s.queue[i+1:]...)
-			break
-		}
-	}
+	s.disarm(c)
+	s.dequeue(c)
 	g := c.game
 	s.mu.Unlock()
 	if g != nil {
