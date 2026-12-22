@@ -296,7 +296,12 @@ func TestChooseReplyHoldsOutLongest(t *testing.T) {
 	m := startChallenge(t, mate5White)
 	m, _ = enterText(t, m, "５九馬(77)")
 	s := position(m)
+	wantLongest(t, s, chooseReply(t.Context(), s, defaultMaxNodes, s.Legal()[0]))
+}
 
+// wantLongest checks that the reply of got holds out as long as any reply to s.
+func wantLongest(t *testing.T, s *engine.State, got defence) {
+	t.Helper()
 	// plies is the length of the shortest mate after the reply.
 	plies := func(reply engine.Move) int {
 		after := s.Clone()
@@ -320,9 +325,55 @@ func TestChooseReplyHoldsOutLongest(t *testing.T) {
 	if shortest == longest {
 		t.Fatal("every reply of the fixture holds out equally long")
 	}
+	if got.verdict != mate.Mate {
+		t.Fatalf("got %+v", got)
+	}
+	if n := plies(got.reply); n != longest {
+		t.Errorf("got %+v, which holds out %d moves, not %d", got, n, longest)
+	}
+}
 
-	got := chooseReply(t.Context(), s, defaultMaxNodes, s.Legal()[0])
-	if got.verdict != mate.Mate || plies(got.reply) != longest {
-		t.Errorf("got %+v, which holds out %d moves, not %d", got, plies(got.reply), longest)
+// parsePosition reads a position and sets its move limit.
+func parsePosition(t *testing.T, text string, limit int) *engine.State {
+	t.Helper()
+	s, err := engine.ParsePosition(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.WithMoveLimit(limit)
+}
+
+// The line that the search finds for a reply can be longer than the shortest
+// mate. Taken as it is, it would pick a reply that is mated sooner than others.
+func TestChooseReplyComparesShortestMates(t *testing.T) {
+	s := parsePosition(t, "1ns2gb2/l2grk2l/pppp1s1pn/3o1O2p/3oPppp1/PP1O1pp2/L1PPKo2P/1B1S1S1RL/1NG1G2N1 b 7 9 48 100", 55)
+	wantLongest(t, s, chooseReply(t.Context(), s, 20000, engine.Move{}))
+}
+
+func TestShortest(t *testing.T) {
+	// White mates in 1.
+	s := parsePosition(t, "ln1g1gsnl/1rsk5/pppppp1op/7p1/2P6/9/PP1PPPPPL/6R2/bKOGOGSN1 w 13 10 21 100", 100)
+	sv := &mate.Solver{MaxNodes: defaultMaxNodes}
+	if got := shortest(t.Context(), sv, s, make([]engine.Move, 3)); len(got) != 1 {
+		t.Errorf("got a mate in %d, want 1", len(got))
+	}
+}
+
+// Black has left its king to the rook of White, which White takes rather than
+// move its own king out of the rook's way.
+func TestChooseReplyWinsAtOnce(t *testing.T) {
+	s := parsePosition(t, "R7k/9/9/9/4r4/9/9/9/4K4 w 0 0 1 100", 4)
+	got := chooseReply(t.Context(), s, defaultMaxNodes, engine.Move{})
+	if got.verdict != mate.NoMate || !slices.Contains(s.WinningMoves(), got.reply) {
+		t.Errorf("got %+v, want one of %+v", got, s.WinningMoves())
+	}
+}
+
+func TestChallengeSolvedByWhite(t *testing.T) {
+	m := startChallenge(t, mate1White)
+	m, _ = enterText(t, m, "１九石打")
+	wantShown(t, m, "正解", "手数: 1/1手")
+	if strings.Contains(plainTsume(m), "不正解") || position(m).Result() != engine.WhiteWin {
+		t.Errorf("result %v:\n%s", position(m).Result(), plainTsume(m))
 	}
 }

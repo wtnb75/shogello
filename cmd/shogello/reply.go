@@ -51,8 +51,9 @@ func chooseReply(ctx context.Context, s *engine.State, maxNodes int, prefer engi
 				escape = &defence{verdict: mate.NoMate, reply: reply}
 			}
 		case mate.Mate:
-			// The line found need not be the shortest one.
-			if len(r.Moves) < longest {
+			// The line found need not be the shortest one. Its length does not
+			// matter once no mated reply can be returned.
+			if escape != nil || cutOff || len(r.Moves) < longest {
 				continue
 			}
 			line := shortest(ctx, sv, after, r.Moves)
