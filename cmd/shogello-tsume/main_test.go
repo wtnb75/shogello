@@ -90,16 +90,48 @@ func load(t *testing.T, path string) []problem {
 // replay reads the position of a problem and plays its solution.
 func replay(t *testing.T, p problem) (start, end *engine.State) {
 	t.Helper()
-	header := kifu.Header{Stones: p.Stones, MoveLimit: p.MoveLimit}
-	start, _, _, err := kifu.Parse(kifu.Write(header, p.Moves, engine.Ongoing))
+	start, err := engine.ParsePosition(p.Position)
 	if err != nil {
 		t.Fatal(err)
 	}
-	end, _, _, err = kifu.Parse(kifu.Write(header, slices.Concat(p.Moves, p.Solution), engine.Ongoing))
-	if err != nil {
-		t.Fatal(err)
+	end = start.Clone()
+	for _, text := range p.Solution {
+		m, err := end.ParseMove(text)
+		if err == nil {
+			err = end.Apply(m)
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
 	}
 	return start, end
+}
+
+// The position replaces the moves that led to it.
+func TestOutputFields(t *testing.T) {
+	dir := t.TempDir()
+	record(t, filepath.Join(dir, "a.kifu"), 100, mate3)
+	out := filepath.Join(t.TempDir(), "problems.jsonl")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--kifu-dir", dir, "--out", out}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(data)) {
+		var fields map[string]any
+		if err := json.Unmarshal([]byte(line), &fields); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := fields["position"].(string); !ok {
+			t.Errorf("no position: %s", line)
+		}
+		if _, ok := fields["moves"]; ok {
+			t.Errorf("moves are still written: %s", line)
+		}
+	}
 }
 
 func TestProblems(t *testing.T) {
@@ -120,7 +152,7 @@ func TestProblems(t *testing.T) {
 		if end.Result() != win || end.EndReason() == engine.MoveLimitReached {
 			t.Errorf("after the solution of %+v: %v, %v", p, end.Result(), end.EndReason())
 		}
-		found = found || (p.Plies == 3 && strings.Join(p.Moves, " ") == mate3)
+		found = found || (p.Plies == 3 && p.Position == state(t, mate3).Position())
 	}
 	if !found {
 		t.Errorf("the mate in 3 is missing: %+v", problems)
@@ -137,7 +169,7 @@ func TestSeveralFirstMoves(t *testing.T) {
 	}
 
 	for _, p := range tsume(t, []string{several, mate3}) {
-		if strings.Join(p.Moves, " ") == several {
+		if p.Position == s.Position() {
 			t.Errorf("a position with two first moves: %+v", p)
 		}
 	}
@@ -208,13 +240,13 @@ func TestOtherMovesCutOff(t *testing.T) {
 		t.Fatalf("the fixture is not cut off in the second search: %v %v", r.Verdict, r.Moves)
 	}
 	has := func(ps []problem) bool {
-		return slices.ContainsFunc(ps, func(p problem) bool { return strings.Join(p.Moves, " ") == hidden })
+		return slices.ContainsFunc(ps, func(p problem) bool { return p.Position == s.Position() })
 	}
 	if !has(tsume(t, []string{hidden})) {
 		t.Error("missing without the limit")
 	}
 	g := &generator{maxNodes: 1}
-	if _, verdict := g.solve(context.Background(), kifu.Header{Stones: 10, MoveLimit: 100}, nil, s); verdict != mate.Unknown {
+	if _, verdict := g.solve(context.Background(), s); verdict != mate.Unknown {
 		t.Errorf("with the limit: %v", verdict)
 	}
 }
@@ -225,7 +257,7 @@ func TestShortestSolution(t *testing.T) {
 		t.Fatalf("the fixture has no long line: %v %v", r.Verdict, r.Moves)
 	}
 	for _, p := range tsume(t, []string{longLine}, "--before", "1") {
-		if strings.Join(p.Moves, " ") == longLine {
+		if p.Position == state(t, longLine).Position() {
 			if p.Plies != 7 {
 				t.Errorf("plies %d, want 7: %v", p.Plies, p.Solution)
 			}

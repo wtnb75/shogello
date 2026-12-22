@@ -159,12 +159,12 @@ r := (&mate.Solver{MaxNodes: 100000}).Solve(ctx, state) // state は変更され
 - 書き出す前に、各問題を読み直して解き直し、解が一致することと、解の最後の手で攻め方が勝つことを確かめる。
 - 読めない棋譜は名前を標準エラーに出して飛ばす。問題が 1 つも無いときはエラーになり、何も書かない。
 
-出力は 1 行 1 問の JSON（JSON Lines）で、手数の少ない順に並ぶ。手は `docs/kifu.md` の書き方。
+出力は 1 行 1 問の JSON（JSON Lines）で、手数の少ない順に並ぶ。`solution` の手は `docs/kifu.md` の書き方。
 
 | 項目 | 内容 |
 |---|---|
 | `stones`、`move_limit` | 元の対局の持ち石と手数上限 |
-| `moves` | 初期局面から問題の局面までの手順 |
+| `position` | 問題の局面（[docs/position.md](docs/position.md) の書き方） |
 | `turn` | 手番（攻め方）。`black` / `white` |
 | `plies` | 詰みまでの手数（両者の合計。`solution` の長さ） |
 | `solution` | 詰ます手順 |
