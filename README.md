@@ -105,7 +105,7 @@ agent := client.NewBookAgent(b, client.NewGreedyAgent(1), 1, client.BookOptions{
 
 ## ルールの確認（Ludii）
 
-`Ludii-1.3.14.jar` をリポジトリ直下に置くと、`go test ./tools/ludii/` が Ludii とランダム対局を突き合わせる（詳細は `tools/ludii/README.md`）。jar が無ければスキップされる。
+`Ludii-1.3.14.jar` をリポジトリ直下に置くと、`go test ./tools/ludii/` が Ludii とランダム対局・偏らせた対局（`king`・`stone`・`trap`）を突き合わせる（詳細は `tools/ludii/README.md`）。jar が無ければスキップされる。
 
 ## 設計
 

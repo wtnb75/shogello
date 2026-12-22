@@ -264,7 +264,8 @@ func TestAgainstLudii(t *testing.T) {
 	}
 	t.Logf("total: %v", total)
 	for _, c := range total.missing() {
-		// Printed rather than logged, so that it shows without -v.
+		// A warning only: the run does not fail. When the test passes, go test
+		// shows it only with -v in package list mode.
 		fmt.Printf("WARNING: tools/ludii: no game reached %q\n", c)
 	}
 }

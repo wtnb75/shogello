@@ -3,8 +3,8 @@
 `docs/shogello.lud` を Ludii で動かし、Go のルールエンジン（`engine/`）と比べる。
 
 ```
-go test ./tools/ludii/                 # ランダム 300 局と偏らせた対局（-short ならランダム 20 局）
-go test -v ./tools/ludii/              # カテゴリごとの件数も出力する
+go test ./tools/ludii/                 # ランダム 300 局と偏らせた対局（-short ならランダム 20 局と、それに応じた数の偏らせた対局）
+go test -v ./tools/ludii/              # カテゴリごとの件数と、0 件の警告も出力する
 LUDII_GAMES=3000 LUDII_SEED=42 go test -timeout 40m ./tools/ludii/
 ```
 
@@ -60,7 +60,7 @@ Go 側の再生で、実際に指された手を次のカテゴリに数え、�
 | 王を取る成り手（`promoting king capture`） | 成る手で相手の王を取った（反転は含まない） |
 | 手数上限の局面（`ply at move limit`） | 手数上限（100 手目）の手が指された |
 
-合計が 0 件のカテゴリがあると、`WARNING: tools/ludii: no game reached "..."` を出力する（テストは失敗しない）。`-short` は局数が少ないので、警告が出ることがある。
+合計が 0 件のカテゴリがあると、`WARNING: tools/ludii: no game reached "..."` を出力する（テストは失敗しない）。成功したテストの出力は `go test ./tools/ludii/` や `task test` では表示されないので、警告を見るには `-v` を付ける。`-short` は局数が少ないので、警告が出ることがある。
 
 ## Ludii の挙動から分かったこと（エンジンに反映済み）
 
