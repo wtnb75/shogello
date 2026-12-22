@@ -341,6 +341,29 @@ func TestCompareGameAcceptsOnlyTheLimitCapture(t *testing.T) {
 	for range engine.DefaultMoveLimit / 4 {
 		quiet = append(quiet, capture[:4]...)
 	}
+	// Quiet cycles followed by eight moves, so that ply 100 takes the king with
+	// a horse, which has no promotion to choose. The piece count is a draw.
+	horse := slices.Clone(quiet[:engine.DefaultMoveLimit-8])
+	s := engine.NewGame(engine.DefaultStones, engine.DefaultMoveLimit)
+	for _, m := range horse {
+		if err := s.Apply(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, text := range strings.Fields("７六歩(77) ５二金(61) ６六角(88) ３四歩(33) ９三角成(66) ７七角成(22) ６六馬(93) ５九馬(77)") {
+		m, err := s.ParseMove(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Apply(m); err != nil {
+			t.Fatal(err)
+		}
+		horse = append(horse, m)
+	}
+	if s.Ply() != s.MoveLimit() || s.EndReason() != engine.KingLost ||
+		resultString(s.Result()) != "white" || countResult(s) != "draw" {
+		t.Fatalf("horse game: ply %d, reason %v, result %v, count %s", s.Ply(), s.EndReason(), s.Result(), countResult(s))
+	}
 	cases := []struct {
 		name       string
 		moves      []engine.Move
@@ -352,6 +375,7 @@ func TestCompareGameAcceptsOnlyTheLimitCapture(t *testing.T) {
 		{"ludii result that is not the piece count", capture, 100, "draw", false},
 		{"difference before the limit", capture, 99, "black", false},
 		{"difference at the limit without king loss", quiet, 100, "white", false},
+		{"king capture at the limit without optional promotion", horse, 100, "draw", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
