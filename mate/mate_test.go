@@ -3,6 +3,7 @@ package mate_test
 import (
 	"context"
 	"math/rand"
+	"slices"
 	"strings"
 	"testing"
 
@@ -144,7 +145,21 @@ func TestNoMateWithRefutedThreats(t *testing.T) {
 	}
 }
 
-// One Solver must not mix up positions that differ only in the plies left.
+// The table must not mix up positions that differ only in the plies left.
+func TestTableKeepsPliesApart(t *testing.T) {
+	early := replay(t, 14, mate3)        // 6 plies left
+	late := replay(t, 14, shuffle+mate3) // 2 plies left
+	if early.Key() != late.Key() || early.Ply() == late.Ply() {
+		t.Fatal("want the same position after different numbers of plies")
+	}
+	// The mate is searched first: its proven entries must not be reused later.
+	got := mate.SharedTableVerdicts(early, late)
+	if want := []mate.Verdict{mate.Mate, mate.NoMate}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// The verdict depends on the plies left, also when a Solver is reused.
 func TestMoveLimit(t *testing.T) {
 	sv := &mate.Solver{}
 	for _, c := range []struct {
