@@ -1,5 +1,6 @@
 // Command shogello is the terminal interface of shogello. Its subcommand
-// replay shows a game record on the board, move by move.
+// replay shows a game record on the board, move by move, and tsume shows mate
+// problems and their solutions.
 package main
 
 import (
@@ -22,7 +23,8 @@ func main() {
 const usage = `usage: shogello <command> [arguments]
 
 commands:
-  replay [--ascii] <kifu file>   show a game record move by move
+  replay [--ascii] <kifu file>     show a game record move by move
+  tsume [--ascii] <problem file>   show mate problems and their solutions
 `
 
 // run is the command; it returns the exit code. start runs the terminal program.
@@ -33,7 +35,13 @@ func run(args []string, stderr io.Writer, start func(tea.Model) error) int {
 	}
 	switch args[0] {
 	case "replay":
-		return runReplay(args[1:], stderr, start)
+		return runViewer("replay", "kifu file", func(text string, ascii bool) (tea.Model, error) {
+			return newModel(text, ascii)
+		}, args[1:], stderr, start)
+	case "tsume":
+		return runViewer("tsume", "problem file", func(text string, ascii bool) (tea.Model, error) {
+			return newTsumeModel(text, ascii)
+		}, args[1:], stderr, start)
 	case "help", "-h", "-help", "--help":
 		_, _ = fmt.Fprint(stderr, usage)
 		return 0
@@ -42,12 +50,16 @@ func run(args []string, stderr io.Writer, start func(tea.Model) error) int {
 	return 2
 }
 
-func runReplay(args []string, stderr io.Writer, start func(tea.Model) error) int {
-	fs := flag.NewFlagSet("shogello replay", flag.ContinueOnError)
+// runViewer runs the subcommand name, which shows the file of its argument with
+// the model that load makes of the text.
+func runViewer(name, file string, load func(text string, ascii bool) (tea.Model, error),
+	args []string, stderr io.Writer, start func(tea.Model) error,
+) int {
+	fs := flag.NewFlagSet("shogello "+name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	ascii := fs.Bool("ascii", false, "show the pieces as ASCII letters instead of kanji")
 	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "usage: shogello replay [--ascii] <kifu file>")
+		_, _ = fmt.Fprintln(stderr, "usage: shogello "+name+" [--ascii] <"+file+">")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -62,8 +74,8 @@ func runReplay(args []string, stderr io.Writer, start func(tea.Model) error) int
 	}
 
 	fail := func(err error) int {
-		// The message can quote the record, which comes from other programs.
-		_, _ = fmt.Fprintln(stderr, "shogello replay:", printable(err.Error()))
+		// The message can quote the file, which comes from other programs.
+		_, _ = fmt.Fprintln(stderr, "shogello "+name+":", printable(err.Error()))
 		return 1
 	}
 	path := fs.Arg(0)
@@ -71,7 +83,7 @@ func runReplay(args []string, stderr io.Writer, start func(tea.Model) error) int
 	if err != nil {
 		return fail(err)
 	}
-	m, err := newModel(string(data), *ascii)
+	m, err := load(string(data), *ascii)
 	if err != nil {
 		return fail(fmt.Errorf("%s: %w", path, err))
 	}

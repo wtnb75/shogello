@@ -17,6 +17,7 @@ task build                                   # bin/ に 7 つのコマンドを�
 ./bin/shogello replay ./data/kifu/<棋譜>.kifu  # 棋譜を盤面で見返す
 ./bin/shogello-book --kifu-dir ./data/kifu --out book.json  # 棋譜から定石を作る
 ./bin/shogello-tsume --kifu-dir ./data/kifu --out tsume.jsonl  # 棋譜から詰み問題を作る
+./bin/shogello tsume tsume.jsonl             # 詰み問題を盤面で見る
 ```
 
 `shogello-arena` は AI を `--a`、`--b` で選び（`random`、`greedy`、`alphabeta`、`mcts`。既定はどちらも `random`）、A の勝率（引き分けは 0.5 勝）、95% 信頼区間（Wilson 区間）、推定レーティング差（Elo、全勝・全敗では ±Inf）を表示する。
@@ -169,6 +170,19 @@ r := (&mate.Solver{MaxNodes: 100000}).Solve(ctx, state) // state は変更され
 | `plies` | 詰みまでの手数（両者の合計。`solution` の長さ） |
 | `solution` | 詰ます手順 |
 | `source` | 元の棋譜のファイル名 |
+
+### 詰み問題を見る
+
+`shogello tsume [--ascii] <問題ファイル>` は、`shogello-tsume` が書き出したファイルを開き、問題の局面から解を 1 手ずつ追う。何問目か、手番（攻め方）、詰みまでの手数、元の棋譜の名前、持ち石、直前の手を表示する。盤面の駒、`--ascii`、寝返りの `*` はリプレイと同じ。
+
+| キー | 操作 |
+|---|---|
+| ←/→ | 解を 1 手戻る・進む |
+| n/p | 次・前の問題へ（問題の局面から表示する） |
+| q | 終了（Ctrl+C も同じ） |
+
+- 不正な行が 1 つでもあれば、行番号と理由を出して 0 以外で終了する（JSON でない行と空行、局面が不正な行、解が無いか反則の手がある行）。問題が無いファイルもエラーになる。
+- 手番と手数は `position` と `solution` から出し、`turn` と `plies` は使わない。解で詰むかどうかは確かめない。
 
 ## 終盤の完全読み
 
