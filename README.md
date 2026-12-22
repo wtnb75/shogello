@@ -5,7 +5,7 @@
 ## 使い方
 
 ```
-task build                                   # bin/ に 6 つのコマンドを作る
+task build                                   # bin/ に 7 つのコマンドを作る
 ./bin/shogello-server --data-dir ./data      # サーバ（既定 :8080）
 ./bin/shogello-random --games 10 --name a &  # ランダムに指す bot を 2 つつなぐ
 ./bin/shogello-random --games 10 --name b
@@ -16,6 +16,7 @@ task build                                   # bin/ に 6 つのコマンドを�
 ./bin/shogello-stats --data-dir ./data       # サーバの対局結果を集計する
 ./bin/shogello-replay ./data/kifu/<棋譜>.kifu  # 棋譜を盤面で見返す
 ./bin/shogello-book --kifu-dir ./data/kifu --out book.json  # 棋譜から定石を作る
+./bin/shogello-tsume --kifu-dir ./data/kifu --out tsume.jsonl  # 棋譜から詰み問題を作る
 ```
 
 `shogello-arena` は AI を `--a`、`--b` で選び（`random`、`greedy`、`alphabeta`、`mcts`。既定はどちらも `random`）、A の勝率（引き分けは 0.5 勝）、95% 信頼区間（Wilson 区間）、推定レーティング差（Elo、全勝・全敗では ±Inf）を表示する。
@@ -138,6 +139,36 @@ r := (&mate.Solver{MaxNodes: 100000}).Solve(ctx, state) // state は変更され
 - `NoMate` は「脅しの連続では詰まない」という意味で、脅さない手を挟めば勝てる可能性は残る。手数上限までに勝てない手順も詰みにしない。
 - 節点数の上限（`MaxNodes`、0 は無制限）か `ctx` の打ち切りに達すると `Unknown`。
 - 手順の受けの手は、探索で見つけた証明の中で最も長く粘る手。手順は最短とは限らず、受けも最善とは限らない。
+- `SolveExcept(ctx, state, moves...)` は、指定した手を初手にしない詰みを調べる。`Solve` で詰みが見つかった後、その初手を除いて `mate.NoMate` なら、詰ます初手は 1 つだけ。
+
+### 詰み問題集を作る
+
+```
+./bin/shogello-tsume --kifu-dir ./data/kifu --out tsume.jsonl
+./bin/shogello-tsume --kifu-dir ./kifu --out tsume.jsonl --before 30 --max-nodes 1000000 --split
+```
+
+`shogello-tsume` は `--kifu-dir` の直下の `.kifu` ファイルを読み、各局の終盤から、詰ます初手が 1 つだけの局面を集めて `--out` に書き出す（`--kifu-dir` と `--out` は必須。同じ名前のファイルは置き換える）。
+
+- `--before`（既定 20）は、各局の最後の手の何手前から調べるか。反則や時間切れなど盤上で決着していない棋譜は、載っている最後の手を終わりとし、その後の局面も調べる。
+- `--max-nodes`（既定 100000、1 以上）は、1 回の探索の節点数の上限。詰みがあるか、ほかの初手でも詰むかが打ち切りで分からない局面は採らない。
+- 「詰み」は上の詰み探索の意味（脅しの連続で勝てる）。ほかの初手に脅さない勝ち方が残っている可能性はある。一意とするのは初手だけで、2 手目以降の攻め手は問わない。
+- 解は、節点数の上限内で見つかった最も短い手順。受けの手は最善とは限らない。
+- 局面のキー（`engine.State.Key()`）が同じ問題は 1 つだけにする。
+- `--split` を指定すると、`--out` の代わりに手数ごとのファイル（`tsume.jsonl` なら `tsume-1.jsonl`、`tsume-3.jsonl`、…）に書き出す。前の実行で作ったファイルは消さない。
+- 書き出す前に、各問題を読み直して解き直し、解が一致することと、解の最後の手で攻め方が勝つことを確かめる。
+- 読めない棋譜は名前を標準エラーに出して飛ばす。問題が 1 つも無いときはエラーになり、何も書かない。
+
+出力は 1 行 1 問の JSON（JSON Lines）で、手数の少ない順に並ぶ。手は `docs/kifu.md` の書き方。
+
+| 項目 | 内容 |
+|---|---|
+| `stones`、`move_limit` | 元の対局の持ち石と手数上限 |
+| `moves` | 初期局面から問題の局面までの手順 |
+| `turn` | 手番（攻め方）。`black` / `white` |
+| `plies` | 詰みまでの手数（両者の合計。`solution` の長さ） |
+| `solution` | 詰ます手順 |
+| `source` | 元の棋譜のファイル名 |
 
 ## 終盤の完全読み
 
