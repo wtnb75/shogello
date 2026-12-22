@@ -58,8 +58,9 @@ func Generate(cfg Config) ([][]engine.Move, error) {
 	rng := rand.New(rand.NewSource(cfg.Seed))
 	seen := map[string]bool{}
 	var out [][]engine.Move
-	// With a book, the positions from which no opening can be completed are
-	// remembered and not tried again, so that a rarely played line is found too.
+	// With a book, the positions from which no new opening can be completed (dead
+	// ends, and the ends of the openings already listed) are remembered and not
+	// tried again, so that a rarely played line is found too.
 	var dead map[node]bool
 	if cfg.Book != nil {
 		dead = map[node]bool{}
@@ -77,6 +78,9 @@ func Generate(cfg Config) ([][]engine.Move, error) {
 		misses = 0
 		seen[s.Key()] = true
 		out = append(out, moves)
+		if dead != nil {
+			dead[node{s.Ply(), s.Key()}] = true
+		}
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("opening: no openings of %d moves found (too many moves, or a book that is too shallow)", cfg.Plies)

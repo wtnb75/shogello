@@ -190,6 +190,30 @@ func TestGenerateFindsRarelyPlayedLine(t *testing.T) {
 	}
 }
 
+// A heavily played line that is already listed does not hide a rarely played one.
+func TestGenerateFindsRareLineBesideListedOne(t *testing.T) {
+	for name, c := range map[string]struct {
+		games string
+		n     int
+		lines []string
+	}{
+		"first move":  {"７六歩(77)", 5000, []string{"７六歩(77)", "２六歩(27)"}},
+		"second move": {"７六歩(77)", 1000000, []string{lineA, lineB}},
+	} {
+		b := bookOf(t, map[string]int{c.games: c.n}, c.lines...)
+		plies := len(strings.Fields(c.lines[0]))
+		for seed := int64(1); seed <= 20; seed++ {
+			got, err := Generate(Config{Book: b, Plies: plies, Count: 2, Seed: seed})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 2 {
+				t.Errorf("%s, seed %d: %d openings, want 2", name, seed, len(got))
+			}
+		}
+	}
+}
+
 func TestGenerateDropsTranspositions(t *testing.T) {
 	b := bookOf(t, nil,
 		"７六歩(77) ３四歩(33) ２六歩(27)",
