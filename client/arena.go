@@ -26,7 +26,8 @@ type GameResult struct {
 // Options are the local game settings. Zero or negative Stones and MoveLimit take
 // the defaults (10 and 100). A zero or negative MoveTimeout means no time limit;
 // otherwise it is the deadline of the ctx given to the agents, and a move returned
-// up to 100ms after it still counts.
+// up to 100ms after it still counts. An agent that is out of time is given up to
+// 5s more to return before the next move or game.
 type Options struct {
 	Stones      int
 	MoveLimit   int
@@ -37,6 +38,10 @@ type Options struct {
 	// OnGame, if set, is called by Match, MatchOpenings and MatchSPRT after each
 	// game, in order. An error stops the match. Play ignores it.
 	OnGame func(MatchGame) error
+
+	// stuckLimit is how long Play waits for a Choose that is out of time to
+	// return. Zero takes defaultStuckLimit; only tests set it.
+	stuckLimit time.Duration
 }
 
 // MatchGame is one finished game of a match.
@@ -53,12 +58,19 @@ func (o Options) withDefaults() Options {
 	if o.MoveLimit <= 0 {
 		o.MoveLimit = engine.DefaultMoveLimit
 	}
+	if o.stuckLimit <= 0 {
+		o.stuckLimit = defaultStuckLimit
+	}
 	return o
 }
 
 // moveGrace is how long after the deadline of a move a returned move still
 // counts, so that an agent which searches until its ctx ends does not lose on time.
 const moveGrace = 100 * time.Millisecond
+
+// defaultStuckLimit is how much longer, after the deadline and moveGrace, an
+// agent may take to return before the game fails.
+const defaultStuckLimit = 5 * time.Second
 
 type choice struct {
 	move engine.Move
@@ -69,7 +81,11 @@ type choice struct {
 // choose asks the agent for a move. timedOut is true if the time was up: no move
 // came within moveGrace after the deadline, or the agent gave up with an error at
 // or after the deadline.
-func choose(agent Agent, s *engine.State, legal []engine.Move, timeout time.Duration) (m engine.Move, timedOut bool, err error) {
+//
+// Choose has returned whenever err is nil, so that the next call to the same
+// agent never runs beside it: an agent that is out of time is waited for, up to
+// stuckLimit, and err is set if it still has not returned.
+func choose(agent Agent, s *engine.State, legal []engine.Move, timeout, stuckLimit time.Duration) (m engine.Move, timedOut bool, err error) {
 	ctx := context.Background()
 	if timeout > 0 {
 		var cancel context.CancelFunc
@@ -90,10 +106,18 @@ func choose(agent Agent, s *engine.State, legal []engine.Move, timeout time.Dura
 		select {
 		case c = <-ch:
 		case <-grace.C:
+			// Wait for the call to end. The time of the answer decides below,
+			// so a late move is dropped.
+			stuck := time.NewTimer(stuckLimit)
+			defer stuck.Stop()
 			select {
-			case c = <-ch: // both were ready; the time of the answer decides below
-			default:
-				return engine.Move{}, true, nil
+			case c = <-ch:
+			case <-stuck.C:
+				select {
+				case c = <-ch: // both were ready: the call has ended
+				default:
+					return engine.Move{}, false, fmt.Errorf("Choose did not return within %v after its time was up", stuckLimit)
+				}
 			}
 		}
 	}
@@ -117,7 +141,9 @@ func loss(c engine.Color, reason string, moves []string) GameResult {
 // Play plays one game between two agents in this process, without a server.
 // An agent that runs out of time or plays an illegal move loses; an agent that
 // returns an error makes Play fail, and so does an opening that is not legal or
-// leaves no game to play.
+// leaves no game to play. Play also fails if an agent does not return within 5s
+// after it ran out of time; that call is still running, so do not use the agent
+// again.
 func Play(black, white Agent, opt Options) (GameResult, error) {
 	opt = opt.withDefaults()
 	s := engine.NewGame(opt.Stones, opt.MoveLimit)
@@ -129,7 +155,7 @@ func Play(black, white Agent, opt Options) (GameResult, error) {
 	for s.Result() == engine.Ongoing {
 		turn := s.Turn()
 		legal := s.Legal()
-		m, timedOut, err := choose(agents[turn], s, legal, opt.MoveTimeout)
+		m, timedOut, err := choose(agents[turn], s, legal, opt.MoveTimeout, opt.stuckLimit)
 		switch {
 		case err != nil:
 			return GameResult{}, fmt.Errorf("%s agent: %w", turn, err)

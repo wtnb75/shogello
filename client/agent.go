@@ -13,7 +13,9 @@ import (
 // the position (it may Apply and Undo freely to search) and the legal moves, and
 // returns one of them. ctx ends when the time for the move is up: stop searching
 // and return the best move so far. An agent that returns an error ends the game
-// with an error; one that returns a move that is not legal loses.
+// with an error; one that returns a move that is not legal loses. In Play and the
+// matches, an agent that is out of time and still has not returned about 5s after
+// ctx ended makes them fail; do not use it again, as that call is still running.
 type Agent interface {
 	Choose(ctx context.Context, state *engine.State, legal []engine.Move) (engine.Move, error)
 }
