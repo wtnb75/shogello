@@ -82,11 +82,26 @@ func writeFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	// os.CreateTemp makes files with mode 0600. It only reserves a unique name
+	// here, so that the file written is made with 0644 under the umask.
+	name, err := os.CreateTemp(filepath.Dir(path), ".strength-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	defer func() { _ = os.Remove(name.Name()) }()
+	if err := name.Close(); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(name.Name()+".tmp", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }() // there is none after the rename
+	_, err = f.Write(data)
+	if err := errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 func matchTitle(m match) string {

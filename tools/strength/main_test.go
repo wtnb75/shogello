@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -127,6 +128,68 @@ func TestSaveRecord(t *testing.T) {
 	if got, err = loadRecord(path); err != nil || len(got.Results) != 1 || got.Results[0].AWins != 2 {
 		t.Errorf("%+v, %v", got, err)
 	}
+}
+
+func wantOnly(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range entries {
+		got = append(got, e.Name())
+	}
+	if !slices.Equal(got, names) {
+		t.Errorf("files %v, want %v", got, names)
+	}
+}
+
+func TestWriteFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "record.json")
+	// Another run may be using this name.
+	other := path + ".tmp"
+	if err := os.WriteFile(other, []byte("other"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"first", "second"} {
+		if err := writeFile(path, []byte(want)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Errorf("%q, %v, want %q", got, err, want)
+		}
+	}
+	// The mode is that of a file made with 0644, so the umask applies.
+	ref := filepath.Join(t.TempDir(), "ref")
+	if err := os.WriteFile(ref, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.Stat(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != want.Mode().Perm() {
+		t.Errorf("%v, %v, want mode %v", info, err, want.Mode().Perm())
+	}
+	if got, err := os.ReadFile(other); err != nil || string(got) != "other" {
+		t.Errorf("%s: %q, %v", other, got, err)
+	}
+	wantOnly(t, dir, "record.json", "record.json.tmp")
+}
+
+func TestWriteFileError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "record.json")
+	// A directory cannot be replaced by a file, so the rename fails.
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFile(path, []byte("x")); err == nil {
+		t.Error("no error")
+	}
+	wantOnly(t, dir, "record.json")
 }
 
 func TestCompare(t *testing.T) {
