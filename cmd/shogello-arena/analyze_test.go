@@ -39,3 +39,17 @@ func TestRunAnalyze(t *testing.T) {
 		}
 	}
 }
+
+// Names come from the records, which others may have written.
+func TestRunAnalyzeQuotesNames(t *testing.T) {
+	dir := t.TempDir()
+	// A game of one move that white lost by running out of time.
+	record := "# shogello棋譜 v1\n先手：a\x1b[2Jb\n後手：y\n   1 ７六歩(77)\n# 理由：時間切れ\n"
+	if err := os.WriteFile(filepath.Join(dir, "x.kifu"), []byte(record), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := runOK(t, "--analyze", dir)
+	if strings.ContainsRune(out, 0x1b) || !strings.Contains(out, `"a\x1b[2Jb": 1 games`) {
+		t.Errorf("the name is not quoted: %q", out)
+	}
+}

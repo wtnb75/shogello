@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"shogello/kifu"
 	"shogello/strength"
 )
 
@@ -24,7 +25,7 @@ func analyze(dir string, skip, mates int, stdout, stderr io.Writer) int {
 	for _, name := range slices.Sorted(maps.Keys(a.Agents)) {
 		s := a.Agents[name]
 		printf(stdout, "%s: %d games, %d won, %d lost, %d drawn (as black: %d won of %d)\n",
-			name, s.Games, s.Wins, s.Losses, s.Draws, s.BlackWins, s.BlackGames)
+			kifu.PrintableName(name), s.Games, s.Wins, s.Losses, s.Draws, s.BlackWins, s.BlackGames)
 		var ends []string
 		for _, end := range slices.Sorted(maps.Keys(s.Ends)) {
 			ends = append(ends, fmt.Sprintf("%s %d", end, s.Ends[end]))
