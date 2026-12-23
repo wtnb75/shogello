@@ -9,15 +9,13 @@ import (
 	"strings"
 
 	"shogello/kifu"
+	"shogello/mate"
 	"shogello/strength"
 )
 
-// mateNodes is the node limit of one search for a mate.
-const mateNodes = 100000
-
 // analyze prints what the records of dir tell about each agent.
 func analyze(dir string, skip, mates int, stdout, stderr io.Writer) int {
-	a, err := strength.Analyze(context.Background(), dir, skip, mates, mateNodes)
+	a, err := strength.Analyze(context.Background(), dir, skip, mates, mate.DefaultMaxNodes)
 	if err != nil {
 		printf(stderr, "error: %v\n", err)
 		return 1
