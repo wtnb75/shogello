@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"math"
 	"math/rand"
 	"slices"
 	"testing"
@@ -204,5 +205,27 @@ func TestMCTSBeatsRandom(t *testing.T) {
 	}
 	if sum.Score() < 0.8 {
 		t.Errorf("score %.2f (%+v), want at least 0.8", sum.Score(), sum)
+	}
+}
+
+// The constant weighs exploration against the win rate in the choice of a child.
+func TestMCTSExploration(t *testing.T) {
+	good := &mctsNode{visits: 90, score: 81}
+	rare := &mctsNode{visits: 10, score: 2}
+	root := &mctsNode{visits: 100, children: []*mctsNode{good, rare}}
+	if got := root.selectChild(0.01); got != good {
+		t.Errorf("c=0.01 chose the child with %d visits, want the one with the best win rate", got.visits)
+	}
+	if got := root.selectChild(100); got != rare {
+		t.Errorf("c=100 chose the child with %d visits, want the rarely visited one", got.visits)
+	}
+	for _, s := range positions(3, engine.DefaultMoveLimit)[:6] {
+		unset := mctsWith(1, 200)
+		set := mctsWith(1, 200)
+		set.Exploration = math.Sqrt2
+		a, b := mustChoose(t, context.Background(), unset, s), mustChoose(t, context.Background(), set, s)
+		if a != b {
+			t.Fatalf("ply %d: the default chose %+v, sqrt 2 chose %+v", s.Ply(), a, b)
+		}
 	}
 }
