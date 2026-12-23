@@ -29,6 +29,11 @@ func TestParseAgent(t *testing.T) {
 	if want := (client.EvalWeights{Piece: 1, KingDanger: 2, Stone: 50, Mobility: 3}); a.Weights != want {
 		t.Errorf("weights %+v, want %+v", a.Weights, want)
 	}
+	for spec, want := range map[string]int{"alphabeta:guard=0": 0, "alphabeta:guard=20": 20} {
+		if got := parse(t, spec).(*client.AlphaBetaAgent).Weights.Guard; got != want {
+			t.Errorf("%s: guard %d, want %d", spec, got, want)
+		}
+	}
 	m := parse(t, "mcts:playouts=125,c=0.5").(*client.MCTSAgent)
 	if m.MaxPlayouts != 125 || m.Exploration != 0.5 {
 		t.Errorf("mcts: playouts %d, c %g", m.MaxPlayouts, m.Exploration)
@@ -40,7 +45,7 @@ func TestParseAgent(t *testing.T) {
 func TestParseAgentErrors(t *testing.T) {
 	for _, spec := range []string{
 		"", "nobody", "greedy:depth=1", "random:", "alphabeta:", "alphabeta:depth", "alphabeta:depth=0",
-		"alphabeta:depth=x", "alphabeta:piece=-1", "alphabeta:depth=1,depth=2", "alphabeta:depth=1,",
+		"alphabeta:depth=x", "alphabeta:piece=-1", "alphabeta:guard=-1", "alphabeta:guard=1.5", "alphabeta:guard=x", "alphabeta:depth=1,depth=2", "alphabeta:depth=1,",
 		"alphabeta:playouts=1", "mcts:playouts=0", "mcts:c=0", "mcts:c=NaN", "mcts:c=Inf",
 	} {
 		if _, err := ParseAgent(spec); err == nil {
