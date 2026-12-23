@@ -27,11 +27,13 @@ func TestRunShowsStrength(t *testing.T) {
 			[]string{"H1 accepted: the results favor elo1 = 0 over elo0 = -800"}},
 		{[]string{"--elo0", "0", "--elo1", "800"},
 			[]string{"H0 accepted: the results favor elo0 = 0 over elo1 = 800"}},
-		{[]string{"--alpha", "0.1", "--beta", "0.1", "--max-games", "2"}, []string{"SPRT", "(of 2)"}},
-		{[]string{"--a", "greedy", "--games", "2"}, []string{"A: greedy, B: random\n", "(of 2)"}},
+		{[]string{"--alpha", "0.1", "--beta", "0.1", "--max-games", "2"}, []string{"SPRT", "(of 2)", "\ntime per move: A "}},
+		{[]string{"--a", "greedy", "--games", "2"}, []string{"A: greedy, B: random\n", "(of 2)", "\ntime per move: A "}},
 		{[]string{"--a", "alphabeta", "--b", "greedy", "--games", "2"}, []string{"A: alphabeta, B: greedy\n", "(of 2)"}},
 		{[]string{"--a", "mcts", "--b", "random", "--games", "2"}, []string{"A: mcts, B: random\n", "(of 2)"}},
 		{[]string{"--move-timeout", "1s", "--games", "2"}, []string{"(of 2)"}},
+		{[]string{"--a", "alphabeta:depth=1", "--b", "greedy", "--games", "2"},
+			[]string{"A: alphabeta:depth=1, B: greedy\n", "(of 2)"}},
 	}
 	for _, c := range cases {
 		var out, errOut strings.Builder
@@ -59,9 +61,20 @@ func (lateAgent) Choose(ctx context.Context, _ *engine.State, legal []engine.Mov
 	return legal[0], nil
 }
 
+// addAgent makes name select an agent of the test until the test ends.
+func addAgent(t *testing.T, name string, newAgent func(int64) client.Agent) {
+	parse := parseAgent
+	t.Cleanup(func() { parseAgent = parse })
+	parseAgent = func(spec string) (func(int64) client.Agent, error) {
+		if spec == name {
+			return newAgent, nil
+		}
+		return parse(spec)
+	}
+}
+
 func TestRunAppliesMoveTimeout(t *testing.T) {
-	agents["late"] = func(int64) client.Agent { return lateAgent{} }
-	t.Cleanup(func() { delete(agents, "late") })
+	addAgent(t, "late", func(int64) client.Agent { return lateAgent{} })
 
 	var out, errOut strings.Builder
 	args := []string{"--a", "late", "--move-timeout", "200ms", "--games", "2"}
@@ -78,6 +91,7 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{"--games", "10", "x", "--max-games", "20"},
 		{"--a", "nobody"},
 		{"--b", ""},
+		{"--a", "alphabeta:nodes=1"},
 		{"--elo0", "x"},
 		{"--elo1", "NaN"},
 		{"--elo0", "10", "--elo1", "5"},

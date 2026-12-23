@@ -1,8 +1,12 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
+
+	"shogello/engine"
 )
 
 func TestMatchCallsOnGame(t *testing.T) {
@@ -41,6 +45,32 @@ func TestMatchCallsOnGame(t *testing.T) {
 		opt.OnGame = func(MatchGame) error { calls++; return fail }
 		if _, err := run(opt); !errors.Is(err, fail) || calls != 1 {
 			t.Errorf("%s: err = %v after %d calls, want %v after 1", name, err, calls, fail)
+		}
+	}
+}
+
+// pausingAgent takes 5ms for each move.
+type pausingAgent struct{ Agent }
+
+func (a pausingAgent) Choose(ctx context.Context, s *engine.State, legal []engine.Move) (engine.Move, error) {
+	time.Sleep(5 * time.Millisecond)
+	return a.Agent.Choose(ctx, s, legal)
+}
+
+func TestPlayTimesMoves(t *testing.T) {
+	first := engine.NewGame(engine.DefaultStones, engine.DefaultMoveLimit).Legal()[0]
+	for _, opening := range [][]engine.Move{nil, {first}} {
+		res, err := Play(pausingAgent{NewRandomAgent(1)}, pausingAgent{NewRandomAgent(2)}, Options{Opening: opening})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for c := range res.Asked {
+			if res.Asked[c] == 0 || res.Elapsed[c] < time.Duration(res.Asked[c])*5*time.Millisecond {
+				t.Errorf("color %d: %d moves in %v", c, res.Asked[c], res.Elapsed[c])
+			}
+		}
+		if got, want := res.Asked[0]+res.Asked[1], len(res.Moves)-len(opening); got != want {
+			t.Errorf("opening of %d: %d moves timed, want %d", len(opening), got, want)
 		}
 	}
 }

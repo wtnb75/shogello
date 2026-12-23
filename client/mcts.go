@@ -27,6 +27,9 @@ type MCTSAgent struct {
 	// MaxPlayouts is the largest number of playouts per move. Zero or negative
 	// means no limit if ctx has a deadline, and DefaultPlayouts if not.
 	MaxPlayouts int
+	// Exploration is the constant of UCB1. Zero or negative means the square
+	// root of 2.
+	Exploration float64
 
 	mu  sync.Mutex
 	rng *rand.Rand
@@ -58,7 +61,11 @@ func (a *MCTSAgent) Choose(ctx context.Context, state *engine.State, legal []eng
 		}
 	}
 	root := &mctsNode{untried: slices.Clone(legal), expanded: true}
-	s := &mcts{ctx: ctx, state: state, rng: rng}
+	c := a.Exploration
+	if c <= 0 {
+		c = exploration
+	}
+	s := &mcts{ctx: ctx, state: state, rng: rng, exploration: c}
 	for i := 0; i < limit && s.iterate(root); i++ {
 	}
 
@@ -91,15 +98,15 @@ func (n *mctsNode) mostVisited() *mctsNode {
 	return best
 }
 
-// selectChild returns the child with the highest UCB1 value.
-func (n *mctsNode) selectChild() *mctsNode {
+// selectChild returns the child with the highest UCB1 value with constant c.
+func (n *mctsNode) selectChild(c float64) *mctsNode {
 	var best *mctsNode
 	bestValue := math.Inf(-1)
 	logVisits := math.Log(float64(n.visits))
-	for _, c := range n.children {
-		v := c.score/float64(c.visits) + exploration*math.Sqrt(logVisits/float64(c.visits))
+	for _, child := range n.children {
+		v := child.score/float64(child.visits) + c*math.Sqrt(logVisits/float64(child.visits))
 		if v > bestValue {
-			best, bestValue = c, v
+			best, bestValue = child, v
 		}
 	}
 	return best
@@ -110,6 +117,8 @@ type mcts struct {
 	ctx   context.Context
 	state *engine.State
 	rng   *rand.Rand
+
+	exploration float64 // constant of UCB1
 }
 
 // iterate does one round of selection, expansion, playout and backpropagation
@@ -133,7 +142,7 @@ func (s *mcts) iterate(root *mctsNode) bool {
 			n.expanded, n.untried = true, movesToSearch(s.state)
 		}
 		if len(n.untried) == 0 {
-			n = n.selectChild()
+			n = n.selectChild(s.exploration)
 			mustPlay(s.state, n.move)
 			path = append(path, n)
 			continue

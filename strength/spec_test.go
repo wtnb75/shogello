@@ -1,0 +1,56 @@
+package strength
+
+import (
+	"slices"
+	"testing"
+
+	"shogello/client"
+)
+
+func parse(t *testing.T, spec string) client.Agent {
+	t.Helper()
+	newAgent, err := ParseAgent(spec)
+	if err != nil {
+		t.Fatalf("%q: %v", spec, err)
+	}
+	return newAgent(1)
+}
+
+func TestParseAgent(t *testing.T) {
+	a := parse(t, "alphabeta").(*client.AlphaBetaAgent)
+	if a.Weights != client.DefaultEvalWeights || a.MaxDepth != 0 {
+		t.Errorf("alphabeta: weights %+v, depth %d", a.Weights, a.MaxDepth)
+	}
+	a = parse(t, "alphabeta:depth=2,stone=0").(*client.AlphaBetaAgent)
+	if a.MaxDepth != 2 || a.Weights.Stone != 0 || a.Weights.Piece != 100 {
+		t.Errorf("alphabeta:depth=2,stone=0: weights %+v, depth %d", a.Weights, a.MaxDepth)
+	}
+	a = parse(t, "alphabeta:piece=1,king=2,mobility=3").(*client.AlphaBetaAgent)
+	if want := (client.EvalWeights{Piece: 1, KingDanger: 2, Stone: 50, Mobility: 3}); a.Weights != want {
+		t.Errorf("weights %+v, want %+v", a.Weights, want)
+	}
+	m := parse(t, "mcts:playouts=125,c=0.5").(*client.MCTSAgent)
+	if m.MaxPlayouts != 125 || m.Exploration != 0.5 {
+		t.Errorf("mcts: playouts %d, c %g", m.MaxPlayouts, m.Exploration)
+	}
+	parse(t, "random")
+	parse(t, "greedy")
+}
+
+func TestParseAgentErrors(t *testing.T) {
+	for _, spec := range []string{
+		"", "nobody", "greedy:depth=1", "random:", "alphabeta:", "alphabeta:depth", "alphabeta:depth=0",
+		"alphabeta:depth=x", "alphabeta:piece=-1", "alphabeta:depth=1,depth=2", "alphabeta:depth=1,",
+		"alphabeta:playouts=1", "mcts:playouts=0", "mcts:c=0", "mcts:c=NaN", "mcts:c=Inf",
+	} {
+		if _, err := ParseAgent(spec); err == nil {
+			t.Errorf("%q: no error", spec)
+		}
+	}
+}
+
+func TestAgentNames(t *testing.T) {
+	if want := []string{"alphabeta", "greedy", "mcts", "random"}; !slices.Equal(AgentNames(), want) {
+		t.Errorf("AgentNames() = %v, want %v", AgentNames(), want)
+	}
+}

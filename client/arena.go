@@ -21,6 +21,11 @@ type GameResult struct {
 	Moves    []string
 	Game     string
 	KifuPath string
+	// Elapsed and Asked are the time the agents took and the number of moves
+	// they were asked for, indexed by engine.Color. Only Play sets them; the
+	// moves of an opening are not counted.
+	Elapsed [2]time.Duration
+	Asked   [2]int
 }
 
 // Options are the local game settings. Zero or negative Stones and MoveLimit take
@@ -152,17 +157,26 @@ func Play(black, white Agent, opt Options) (GameResult, error) {
 	if err != nil {
 		return GameResult{}, err
 	}
+	var elapsed [2]time.Duration
+	var asked [2]int
+	timed := func(r GameResult) GameResult {
+		r.Elapsed, r.Asked = elapsed, asked
+		return r
+	}
 	for s.Result() == engine.Ongoing {
 		turn := s.Turn()
 		legal := s.Legal()
+		start := time.Now()
 		m, timedOut, err := choose(agents[turn], s, legal, opt.MoveTimeout, opt.stuckLimit)
+		elapsed[turn] += time.Since(start)
+		asked[turn]++
 		switch {
 		case err != nil:
 			return GameResult{}, fmt.Errorf("%s agent: %w", turn, err)
 		case timedOut:
-			return loss(turn, proto.ReasonTimeout, moves), nil
+			return timed(loss(turn, proto.ReasonTimeout, moves)), nil
 		case !slices.Contains(legal, m):
-			return loss(turn, proto.ReasonIllegalMove, moves), nil
+			return timed(loss(turn, proto.ReasonIllegalMove, moves)), nil
 		}
 		text, err := s.FormatMove(m)
 		if err != nil {
@@ -173,7 +187,7 @@ func Play(black, white Agent, opt Options) (GameResult, error) {
 		}
 		moves = append(moves, text)
 	}
-	return GameResult{Result: s.Result(), Reason: proto.ReasonName(s.EndReason()), Moves: moves}, nil
+	return timed(GameResult{Result: s.Result(), Reason: proto.ReasonName(s.EndReason()), Moves: moves}), nil
 }
 
 // playOpening applies the moves of an opening to s and returns their texts.

@@ -92,3 +92,11 @@ func shortest(ctx context.Context, sv *mate.Solver, s *engine.State, line []engi
 	}
 	return line
 }
+
+// winOf is the result of a game that c has won.
+func winOf(c engine.Color) engine.Result {
+	if c == engine.White {
+		return engine.WhiteWin
+	}
+	return engine.BlackWin
+}

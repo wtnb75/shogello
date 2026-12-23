@@ -10,11 +10,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
-	"unicode"
+
+	"shogello/kifu"
 )
 
 func main() {
@@ -119,7 +119,7 @@ func writeTable(w io.Writer, rep report) error {
 				rate = fmt.Sprintf("%.1f%%", 100**s.t.WinRate)
 			}
 			f := s.t.AbnormalLosses
-			printf(tw, "%s\t%s\t%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\n", printable(a.Name), s.side,
+			printf(tw, "%s\t%s\t%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\n", kifu.PrintableName(a.Name), s.side,
 				s.t.Wins, s.t.Losses, s.t.Draws, rate, s.t.AbnormalWins, f.IllegalMove, f.Timeout, f.Disconnect)
 		}
 	}
@@ -131,7 +131,7 @@ func writeTable(w io.Writer, rep report) error {
 	printf(tw, "A\tB\tA-WINS\tB-WINS\tDRAWS\tA-FAULT\tB-FAULT\n")
 	for _, m := range rep.Matchups {
 		a, bf := m.AAbnormalLosses, m.BAbnormalLosses
-		printf(tw, "%s\t%s\t%d\t%d\t%d\t%d/%d/%d\t%d/%d/%d\n", printable(m.A), printable(m.B),
+		printf(tw, "%s\t%s\t%d\t%d\t%d\t%d/%d/%d\t%d/%d/%d\n", kifu.PrintableName(m.A), kifu.PrintableName(m.B),
 			m.AWins, m.BWins, m.Draws, a.IllegalMove, a.Timeout, a.Disconnect,
 			bf.IllegalMove, bf.Timeout, bf.Disconnect)
 	}
@@ -148,16 +148,6 @@ func writeTable(w io.Writer, rep report) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
-}
-
-// printable quotes a name that would break the table, control the terminal or
-// look like another name: the server accepts any non-empty name. A name with a
-// double quote is quoted too, so that it cannot pass for a quoted one.
-func printable(name string) string {
-	if strings.TrimSpace(name) != name || strings.Contains(name, `"`) || strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
-		return strconv.Quote(name)
-	}
-	return name
 }
 
 // printf writes the command's output; a failed write has nowhere to be
