@@ -1,8 +1,8 @@
-// Shogello rules for Ludii (https://ludii.games), written to match docs/spec.md.
+// Shogello rules for Ludii (https://ludii.games), the reference for the rules of this repository.
 // Tested with Ludii 1.3.14. Load it with File > Load Game from File.
 // It depends on Ludii's built-in defines (TwoPlayersNorthSouth, ShogiGold, SameTurn, IsEnemyAt, ...).
-// Only the board rules live here; the CPU, screens and input belong to the Phaser game.
-// P1 is the player at the bottom (blue in the browser game), P2 is the CPU.
+// Only the board rules live here. The Go engine (engine/) is checked against them by tools/ludii.
+// P1 is Black (sente), the player at the bottom; P2 is White (gote), at the top.
 
 (define "CapturePiece"
     (apply

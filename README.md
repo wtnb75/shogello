@@ -364,4 +364,4 @@ CI（GitHub Actions、`.github/workflows/ci.yml`）は push と pull request で
 
 ## 設計
 
-`docs/superpowers/specs/2026-12-21-match-server-design.md`（設計書）と `docs/superpowers/plans/2026-12-21-match-server.md`（実装計画）。
+`docs/superpowers/specs/2026-12-21-match-server-design.md`（設計書）と `docs/superpowers/plans/2026-12-21-match-server.md`（実装計画）は、対戦サーバを作った当時の記録で、その後の変更は反映していない。現在の仕様はこの README。
