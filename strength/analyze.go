@@ -36,6 +36,36 @@ type Analysis struct {
 	Unreadable int // records that could not be used
 }
 
+// Merge adds what b tells to a.
+func (a *Analysis) Merge(b Analysis) {
+	a.Unreadable += b.Unreadable
+	for name, o := range b.Agents {
+		s := a.Agents[name]
+		if s == nil {
+			s = &Side{Ends: map[string]int{}}
+			a.Agents[name] = s
+		}
+		s.Games += o.Games
+		s.Wins += o.Wins
+		s.Losses += o.Losses
+		s.Draws += o.Draws
+		s.BlackGames += o.BlackGames
+		s.BlackWins += o.BlackWins
+		s.Plies += o.Plies
+		s.Drops += o.Drops
+		s.Flips += o.Flips
+		s.Flipped += o.Flipped
+		s.MateGames += o.MateGames
+		s.Missed += o.Missed
+		s.Gave += o.Gave
+		s.MissedUnsure += o.MissedUnsure
+		s.GaveUnsure += o.GaveUnsure
+		for end, n := range o.Ends {
+			s.Ends[end] += n
+		}
+	}
+}
+
 // reasonLines are the comment lines of the ends that the board does not show.
 var reasonLines = map[string]string{
 	"# 理由：時間切れ": "timeout",

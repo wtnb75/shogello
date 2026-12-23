@@ -162,7 +162,8 @@ func TestRunBadArgs(t *testing.T) {
 func TestRunNamedAgent(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "record.json")
-	args := []string{"-games", "2", "-timed", "", "-out", filepath.Join(dir, "out"), "-record", path}
+	docPath := emptyDoc(t, dir)
+	args := []string{"-games", "2", "-timed", "", "-out", filepath.Join(dir, "out"), "-record", path, "-doc", docPath}
 	runOK := func(extra ...string) {
 		t.Helper()
 		var out, errOut strings.Builder

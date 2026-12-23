@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -57,7 +58,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	timedList := fs.String("timed", "100ms,500ms", "move times of the alphabeta-mcts matches, comma separated (empty: none)")
 	out := fs.String("out", "strength-out", "directory of the game records")
 	recordPath := fs.String("record", "docs/strength/record.json", "file of the results to compare with")
-	save := fs.Bool("save", false, "with an agent name: update the record with the results")
+	save := fs.Bool("save", false, "with an agent name: update the record and the document with the results")
+	docPath := fs.String("doc", "docs/strength.md", "document whose tables are written")
+	mateGames := fs.Int("mate-games", 20, "games of each default match searched for mates")
+	mateNodes := fs.Int("mate-nodes", 100000, "node limit of one search for a mate")
 	fs.Usage = func() {
 		printf(stderr, "usage: strength [flags] [agent]\nWithout an agent name everything is measured and recorded.\n")
 		fs.PrintDefaults()
@@ -85,6 +89,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if *parallel < 1 {
 		return bad("-parallel must be at least 1")
+	}
+	if *mateGames < 0 || *mateNodes < 1 {
+		return bad("-mate-games must not be negative and -mate-nodes must be positive")
 	}
 	var timed []time.Duration
 	if *timedList != "" {
@@ -119,14 +126,75 @@ func run(args []string, stdout, stderr io.Writer) int {
 		commit: commit(), cpu: cpu(), date: start.Format(time.DateOnly),
 	}
 	path := *recordPath
-	if only != "" && !*save {
+	write := only == "" || *save
+	if !write {
 		path = ""
+	} else if err := checkDoc(*docPath); err != nil {
+		// Better now than after hours of games.
+		return fail(err)
 	}
 	matches := plan(only, timed)
 	if err := measure(matches, cfg, old, path, stdout); err != nil {
 		return fail(err)
 	}
+	if !write {
+		return 0
+	}
+	rec, err := loadRecord(path)
+	if err != nil {
+		return fail(err)
+	}
+	var style string
+	// The records of a run of one agent do not cover the other default matches.
+	if only == "" {
+		rec.Results = slices.DeleteFunc(rec.Results, func(r result) bool { return !slices.Contains(matches, r.match) })
+		if err := rec.save(path); err != nil {
+			return fail(err)
+		}
+		a, err := analyzeDefaults(context.Background(), matches, cfg.dir, *mateGames, *mateNodes)
+		if err != nil {
+			return fail(err)
+		}
+		style = styleTable(a)
+	}
+	if err := writeDoc(*docPath, rec, style); err != nil {
+		return fail(err)
+	}
 	return 0
+}
+
+// checkDoc tells whether the document can take every section.
+func checkDoc(path string) error {
+	doc, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	sections := map[string]string{}
+	for _, name := range sectionNames {
+		sections[name] = ""
+	}
+	if _, err := render(string(doc), sections); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// writeDoc writes the tables into the document; an empty style keeps the one
+// it has.
+func writeDoc(path string, rec record, style string) error {
+	doc, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	sections := tables(rec)
+	if style != "" {
+		sections["style"] = style
+	}
+	out, err := render(string(doc), sections)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return writeFile(path, []byte(out))
 }
 
 // measure plays the matches one after another and shows each result beside the
