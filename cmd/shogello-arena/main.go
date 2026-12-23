@@ -1,6 +1,6 @@
 // Command shogello-arena plays local games between two agents (no server) and
-// reports the strength of agent A, makes a set of openings, or checks the kifu
-// files in a directory.
+// reports the strength of agent A, makes a set of openings, or checks or sums up
+// the kifu files in a directory.
 package main
 
 import (
@@ -54,6 +54,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	kifuDir := fs.String("kifu-dir", "", "write the record of every game to this directory")
 	verify := fs.String("verify", "", "instead of playing, parse every .kifu file in this directory (no other flags)")
 	openingsFile := fs.String("openings", "", "play two games from each opening of this file, swapping colors (not with --games or the SPRT flags)")
+	analyzeDir := fs.String("analyze", "", "instead of playing, sum up the .kifu files in and below this directory (only with --mates and --skip)")
+	mates := fs.Int("mates", 0, "with --analyze: games to search for missed and given mates")
+	skip := fs.Int("skip", 0, "with --analyze: moves of the openings, which are credited to nobody")
 	genFile := fs.String("gen-openings", "", "instead of playing, write a set of openings to this file")
 	count := fs.Int("openings-count", opening.DefaultCount, "with --gen-openings: openings to make")
 	plies := fs.Int("opening-plies", opening.DefaultPlies, "with --gen-openings: moves of each opening")
@@ -78,7 +81,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		names = append(names, f.Name)
 	})
 	// An empty value would silently do something else than asked.
-	for _, name := range []string{"kifu-dir", "openings", "gen-openings", "book", "verify"} {
+	for _, name := range []string{"kifu-dir", "openings", "gen-openings", "book", "verify", "analyze"} {
 		if given[name] && fs.Lookup(name).Value.String() == "" {
 			printf(stderr, "error: --%s must not be empty\n", name)
 			return 2
@@ -108,6 +111,25 @@ func run(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		return verifyDir(*verify, stdout, stderr)
+	}
+	if given["analyze"] {
+		for _, name := range names {
+			if name != "analyze" && name != "mates" && name != "skip" {
+				printf(stderr, "error: --%s cannot be used with --analyze\n", name)
+				return 2
+			}
+		}
+		if *mates < 0 || *skip < 0 {
+			printf(stderr, "error: --mates and --skip must not be negative\n")
+			return 2
+		}
+		return analyze(*analyzeDir, *skip, *mates, stdout, stderr)
+	}
+	for _, name := range []string{"mates", "skip"} {
+		if given[name] {
+			printf(stderr, "error: --%s needs --analyze\n", name)
+			return 2
+		}
 	}
 	for _, name := range []string{"openings-count", "opening-plies", "book"} {
 		if given[name] {
@@ -157,7 +179,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	opt := client.Options{MoveTimeout: *moveTimeout}
 	if *kifuDir != "" {
-		onGame, err := kifuWriter(*kifuDir, *nameA, *nameB, time.Now())
+		onGame, err := strength.KifuWriter(*kifuDir, *nameA, *nameB, time.Now())
 		if err != nil {
 			printf(stderr, "error: kifu: %v\n", err)
 			return 1
@@ -254,58 +276,6 @@ func readOpenings(path string) ([][]engine.Move, error) {
 	}
 	defer func() { _ = f.Close() }()
 	return opening.Read(f)
-}
-
-// kifuWriter creates dir and returns a callback that writes the record of each
-// game to it. The file names carry the start time of the run and the game number,
-// so they sort in game order and a later run does not overwrite them.
-func kifuWriter(dir, nameA, nameB string, start time.Time) (func(client.MatchGame) error, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-	prefix := start.UTC().Format("20060102-150405.000000")
-	return func(g client.MatchGame) error {
-		h := kifu.Header{Stones: engine.DefaultStones, MoveLimit: engine.DefaultMoveLimit, Black: nameA, White: nameB}
-		if !g.ABlack {
-			h.Black, h.White = nameB, nameA
-		}
-		path := filepath.Join(dir, fmt.Sprintf("%s-%06d.kifu", prefix, g.Number))
-		if err := os.WriteFile(path, []byte(kifu.WriteEnded(h, g.Result.Moves, g.Result.Result, g.Result.Reason)), 0o644); err != nil {
-			return fmt.Errorf("kifu: %w", err)
-		}
-		return nil
-	}, nil
-}
-
-// moveTimes adds up the time the two agents of a match took for their moves.
-type moveTimes struct {
-	spent [2]time.Duration // of A and of B
-	asked [2]int
-}
-
-// count returns a callback that adds up each game and then calls next, if set.
-func (t *moveTimes) count(next func(client.MatchGame) error) func(client.MatchGame) error {
-	return func(g client.MatchGame) error {
-		a := engine.White
-		if g.ABlack {
-			a = engine.Black
-		}
-		for i, c := range []engine.Color{a, a.Opp()} {
-			t.spent[i] += g.Result.Elapsed[c]
-			t.asked[i] += g.Result.Asked[c]
-		}
-		if next == nil {
-			return nil
-		}
-		return next(g)
-	}
-}
-
-func (t *moveTimes) report(w io.Writer) {
-	perMove := func(i int) float64 {
-		return float64(t.spent[i]) / float64(max(t.asked[i], 1)) / float64(time.Millisecond)
-	}
-	printf(w, "time per move: A %.1fms, B %.1fms\n", perMove(0), perMove(1))
 }
 
 // report prints the results of a match and the strength of agent A.
