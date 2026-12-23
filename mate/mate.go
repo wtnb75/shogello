@@ -48,6 +48,10 @@ type Result struct {
 	Nodes int
 }
 
+// DefaultMaxNodes is the node limit of one search for a mate that the commands
+// use.
+const DefaultMaxNodes = 100000
+
 // Solver searches for mates with df-pn (depth-first proof-number search). Each
 // call of Solve has its own transposition table, so the zero value is ready to
 // use and a Solver may be used by several goroutines at once.
@@ -96,6 +100,19 @@ func (sv *Solver) SolveExcept(ctx context.Context, state *engine.State, excluded
 		return Result{Verdict: Mate, Moves: t.line(), Nodes: t.nodes}
 	}
 	return Result{Verdict: NoMate, Nodes: t.nodes}
+}
+
+// Shortest returns the shortest mate of state that the searches find, or line,
+// a mate of state, if they find none shorter. It does not change state.
+func (sv *Solver) Shortest(ctx context.Context, state *engine.State, line []engine.Move) []engine.Move {
+	// A mate within n plies is a mate of the same game with the move limit after
+	// n+1 plies: the reply that reaches the limit ends the game, so it escapes.
+	for n := 1; n < len(line) && state.Ply()+n+1 < state.MoveLimit(); n += 2 {
+		if r := sv.Solve(ctx, state.WithMoveLimit(state.Ply()+n+1)); r.Verdict == Mate {
+			return r.Moves
+		}
+	}
+	return line
 }
 
 // infinite is the proof or disproof number of what can never be done.

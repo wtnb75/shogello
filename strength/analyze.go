@@ -12,6 +12,7 @@ import (
 	"shogello/engine"
 	"shogello/judge"
 	"shogello/kifu"
+	"shogello/proto"
 )
 
 // Side sums up the games of one agent.
@@ -66,11 +67,11 @@ func (a *Analysis) Merge(b Analysis) {
 	}
 }
 
-// reasonLines are the comment lines of the ends that the board does not show.
-var reasonLines = map[string]string{
-	"# 理由：時間切れ": "timeout",
-	"# 理由：反則":   "illegal",
-	"# 理由：切断":   "disconnect",
+// reasonEnds are the Ends keys of the ends that the board does not show.
+var reasonEnds = map[string]string{
+	proto.ReasonTimeout:     "timeout",
+	proto.ReasonIllegalMove: "illegal",
+	proto.ReasonDisconnect:  "disconnect",
 }
 
 var endNames = map[engine.EndReason]string{
@@ -108,7 +109,7 @@ func readGame(path string) (game, error) {
 		g.states = append(g.states, s.Clone())
 	}
 	for line := range strings.Lines(text) {
-		if end, ok := reasonLines[strings.TrimSpace(line)]; ok {
+		if end, ok := reasonEnds[kifu.LineReason(line)]; ok {
 			g.end = end
 		}
 	}

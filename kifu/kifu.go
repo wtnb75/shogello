@@ -27,6 +27,9 @@ func Write(h Header, moves []string, res engine.Result) string {
 	return WriteEnded(h, moves, res, "")
 }
 
+// reasonPrefix starts a reason line.
+const reasonPrefix = "# 理由："
+
 // reasonNames are the ends that the board does not show. A record names them in
 // a comment line, which Parse ignores.
 var reasonNames = map[string]string{
@@ -53,9 +56,24 @@ func WriteEnded(h Header, moves []string, res engine.Result, reason string) stri
 		sb.WriteString("\n" + line)
 	}
 	if name, ok := reasonNames[reason]; ok {
-		sb.WriteString("\n# 理由：" + name)
+		sb.WriteString("\n" + reasonPrefix + name)
 	}
 	return sb.String()
+}
+
+// LineReason returns the end reason of package proto that line, a line of a
+// record, names, or "" if it is not a reason line.
+func LineReason(line string) string {
+	name, ok := strings.CutPrefix(strings.TrimSpace(line), reasonPrefix)
+	if !ok {
+		return ""
+	}
+	for reason, n := range reasonNames {
+		if n == name {
+			return reason
+		}
+	}
+	return ""
 }
 
 // FormatResult returns the result line of a game that ended with res after plies

@@ -145,15 +145,8 @@ func (g *generator) solve(ctx context.Context, s *engine.State) ([]engine.Move, 
 		return nil, mate.Unknown
 	}
 
-	// The line of the solver need not be the shortest. A mate within n plies is a
-	// mate of the same game with the move limit after n+1 plies: the reply that
-	// reaches the limit ends the game, so it escapes.
-	for n := 1; n < len(r.Moves) && s.Ply()+n+1 < s.MoveLimit(); n += 2 {
-		if q := sv.Solve(ctx, s.WithMoveLimit(s.Ply()+n+1)); q.Verdict == mate.Mate {
-			return q.Moves, mate.Mate
-		}
-	}
-	return r.Moves, mate.Mate
+	// The line of the solver need not be the shortest.
+	return sv.Shortest(ctx, s, r.Moves), mate.Mate
 }
 
 // adopt records the problem of the position s after checking it.

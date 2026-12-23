@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"shogello/mate"
 )
 
 const (
 	defaultBefore   = 20
-	defaultMaxNodes = 100_000
+	defaultMaxNodes = mate.DefaultMaxNodes
 )
 
 func main() {

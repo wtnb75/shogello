@@ -214,6 +214,7 @@ r := (&mate.Solver{MaxNodes: 100000}).Solve(ctx, state) // state は変更され
 - 節点数の上限（`MaxNodes`、0 は無制限）か `ctx` の打ち切りに達すると `Unknown`。
 - 手順の受けの手は、探索で見つけた証明の中で最も長く粘る手。手順は最短とは限らず、受けも最善とは限らない。
 - `SolveExcept(ctx, state, moves...)` は、指定した手を初手にしない詰みを調べる。`Solve` で詰みが見つかった後、その初手を除いて `mate.NoMate` なら、詰ます初手は 1 つだけ。
+- `Shortest(ctx, state, line)` は、詰みの手順 `line` より短い詰みを手数上限を下げながら探し、見つからなければ `line` を返す。コマンドが使う節点数の上限の既定値は `mate.DefaultMaxNodes`（100000）。
 
 ### 詰み問題集を作る
 
