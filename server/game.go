@@ -160,18 +160,28 @@ func (g *game) finish(out outcome) {
 	slog.Info("game ended", "game", g.id, "black", black.name, "white", white.name,
 		"result", rec.Result, "reason", out.reason, "plies", len(g.moves))
 
-	g.srv.mu.Lock()
-	for _, p := range g.players {
-		if p.game == g {
-			p.game = nil
-			p.state = stIdle
-			g.srv.armIdle(p)
-		}
+	end, err := proto.Encode(proto.End{Game: g.id, Result: rec.Result, Reason: out.reason, KifuPath: path, Moves: g.moves})
+	if err != nil {
+		slog.Error("encoding end failed", "game", g.id, "err", err)
 	}
-	g.srv.mu.Unlock()
 
-	end := proto.End{Game: g.id, Result: rec.Result, Reason: out.reason, KifuPath: path, Moves: g.moves}
+	// The state changes and end is queued under one lock, so that neither Stop
+	// nor the next queue can close a connection before its end message.
+	g.srv.mu.Lock()
+	defer g.srv.mu.Unlock()
 	for _, p := range g.players {
-		p.send(end)
+		p.game = nil
+		p.state = stIdle
+		if end != nil {
+			p.push(end)
+		}
+		switch {
+		case p.closed(): // onClose has removed it, or is about to
+		case g.srv.stopping:
+			g.srv.retireAndTrack(p)
+		default:
+			g.srv.armIdle(p)
+			g.srv.finished[p] = struct{}{}
+		}
 	}
 }

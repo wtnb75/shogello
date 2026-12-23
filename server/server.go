@@ -37,11 +37,13 @@ type Server struct {
 	cfg   Config
 	store *Store
 
-	mu    sync.Mutex // guards queue, conns, rng and the guarded fields of every conn
-	queue []*conn
-	conns int // connections being served
-	rng   *mrand.Rand
-	games sync.WaitGroup // running games
+	mu       sync.Mutex // guards queue, finished, stopping, conns, rng and the guarded fields of every conn
+	queue    []*conn
+	finished map[*conn]struct{} // open connections that have finished a game
+	stopping bool               // set by Stop: no new games
+	conns    int                // connections being served
+	rng      *mrand.Rand
+	games    sync.WaitGroup // running games, and connections that Wait sees closed
 }
 
 // New returns a server. Zero limits and timeouts take their defaults.
@@ -64,7 +66,10 @@ func New(cfg Config) *Server {
 	if cfg.closeTimeout <= 0 {
 		cfg.closeTimeout = 5 * time.Second
 	}
-	return &Server{cfg: cfg, store: NewStore(cfg.DataDir), rng: mrand.New(mrand.NewSource(time.Now().UnixNano()))}
+	return &Server{
+		cfg: cfg, store: NewStore(cfg.DataDir), finished: map[*conn]struct{}{},
+		rng: mrand.New(mrand.NewSource(time.Now().UnixNano())),
+	}
 }
 
 // Handler serves the WebSocket endpoint at /ws.
@@ -74,8 +79,49 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// Wait blocks until every running game has ended and been saved.
+// Stop stops starting games. It disconnects the clients in the queue and those
+// that have finished a game; running games go on, and their players are
+// disconnected when they end. A client that queues later is disconnected too.
+// Call Stop before Wait.
+func (s *Server) Stop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopping = true
+	for _, c := range s.queue {
+		s.retireAndTrack(c)
+	}
+	s.queue = nil
+	for c := range s.finished {
+		if c.state == stIdle {
+			s.retireAndTrack(c)
+		}
+	}
+}
+
+// Wait blocks until every running game has ended and been saved. After Stop it
+// also waits for the connections of the queued and finished clients to close.
 func (s *Server) Wait() { s.games.Wait() }
+
+// retire disconnects c because the server is stopping, once what is already
+// queued for it has been written. A client that has not taken it all after
+// closeTimeout is dropped. s.mu is held.
+func (s *Server) retire(c *conn) {
+	s.disarm(c)
+	c.state = stClosing
+	c.push(goingAway)
+	time.AfterFunc(c.closeTimeout, func() { _ = c.netConn.Close() })
+}
+
+// retireAndTrack also makes Wait wait until c is closed. s.mu is held, and
+// either Wait has not been called or a running game keeps it from returning.
+func (s *Server) retireAndTrack(c *conn) {
+	s.retire(c)
+	s.games.Add(1)
+	go func() {
+		defer s.games.Done()
+		<-c.done
+	}()
+}
 
 func (s *Server) queueLen() int {
 	s.mu.Lock()
@@ -161,11 +207,23 @@ func (c *conn) send(msg any) {
 	if err != nil {
 		return
 	}
+	c.push(data)
+}
+
+// goingAway in conn.out closes the connection because the server is stopping.
+// Encoded messages are never empty, and nil is queued by kick.
+var goingAway = []byte{}
+
+// push queues data without blocking, so it may be called with Server.mu held.
+func (c *conn) push(data []byte) {
 	select {
 	case c.out <- data:
 	case <-c.done:
 	default:
-		c.close()
+		// Drop the connection at once, so that nothing queued later reaches the
+		// client after the lost message. close may block, so it runs apart.
+		_ = c.netConn.Close()
+		go c.close()
 	}
 }
 
@@ -173,8 +231,12 @@ func (c *conn) writeLoop() {
 	for {
 		select {
 		case data := <-c.out:
-			if data == nil { // queued by kick
-				c.closeGracefully(websocket.StatusPolicyViolation, "timed out")
+			if len(data) == 0 { // queued by kick (nil) or goingAway
+				code, reason := websocket.StatusPolicyViolation, "timed out"
+				if data != nil {
+					code, reason = websocket.StatusGoingAway, "server stopping"
+				}
+				c.closeGracefully(code, reason)
 				c.close()
 				return
 			}
@@ -385,6 +447,11 @@ func (s *Server) enqueue(c *conn) {
 		s.mu.Unlock()
 		return
 	}
+	if s.stopping {
+		s.retire(c) // not tracked: Wait may be about to return
+		s.mu.Unlock()
+		return
+	}
 
 	var opp *conn
 	for len(s.queue) > 0 {
@@ -441,6 +508,7 @@ func (s *Server) onClose(c *conn) {
 	s.mu.Lock()
 	s.disarm(c)
 	s.dequeue(c)
+	delete(s.finished, c)
 	g := c.game
 	s.mu.Unlock()
 	if g != nil {

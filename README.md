@@ -69,6 +69,8 @@ SPRT は対局が互いに独立であることを前提にする。毎回同じ
 
 サーバのフラグ: `--addr`（`:8080`）、`--data-dir`（`./data`）、`--stones`（10）、`--move-limit`（100）、`--move-timeout`（10s）、`--hello-timeout`（10s）、`--idle-timeout`（1h）、`--max-conns`（100）。時間と接続数の指定は、0 以下だと既定値になる。
 
+サーバは SIGINT（Ctrl-C）か SIGTERM を受けると停止を始める。以後は新しい対局を始めず、待ち行列の接続と対局を終えた接続を閉じ、後から `queue` を送った接続も閉じる（close status は 1001 going away）。進行中の対局は最後まで打たせ、棋譜と結果を保存してから、その 2 人の接続を閉じる。進行中の対局が無くなったら終了する。2 回目の信号を受けると、対局を待たずにすぐ終了する（終了コード 1。打ちかけの対局の棋譜と結果は残らない。保存の途中だった対局は、棋譜だけが残って `results.jsonl` に行が無いことがある）。停止で閉じる接続は、5 秒以内に受け取りきらなければ切る。終了と同時に `queue` を送った接続は、close status が届かずに切れることがある。
+
 棋譜は `data/kifu/<日時>-<局>.kifu`（v1 形式）に、1 局ごとの結果（勝敗・理由・手数）は `data/results.jsonl` に書かれる。時間切れ・反則・切断で終わった局の棋譜には、`# 理由：…` の行が付く。
 
 `shogello-stats` は `results.jsonl` を読んで、AI ごとの勝ち・負け・引き分けと勝率（先手・後手・合計）、AI の組み合わせごとの対戦表、終局の理由の内訳を表示する。
@@ -350,6 +352,7 @@ agent := client.NewBookAgent(b, client.NewGreedyAgent(1), 1, client.BookOptions{
 - 接続してから `--hello-timeout` 以内に `hello` を送らない接続は、`error`（`hello_timeout`）を送って切断する。
 - `queue` してから `--idle-timeout` が過ぎても対局が始まらない接続（待ち行列から外す）と、対局していない間に `--idle-timeout` の間何も送らない接続は、`error`（`idle_timeout`）を送って切断する。対局中にかかるのは 1 手のタイムアウトだけ。
 - WebSocket の同時接続数が `--max-conns` に達している間の接続は、WebSocket を確立せず HTTP 503 で拒否する（`error` は届かない）。
+- サーバは停止中、`queue` を送った接続、待ち行列の接続、対局を終えた接続を close status 1001（going away）で閉じる。進行中の対局は続き、`end` を送ってから閉じる。
 - `reason`: `king_captured` / `move_limit` / `no_moves` / `illegal_move` / `timeout` / `disconnect`。
 
 ## ルールの確認（Ludii）
