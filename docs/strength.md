@@ -51,7 +51,7 @@ task strength -- -games 100 mcts     # 局数を減らす。フラグは AI 名�
 - 再測定は手で実行する。CI や `task test` では対局を回さない。
 - 記録は `docs/strength/record.json`。前回と局数、乱数の種、CPU、並列数が違うときは `differs:` と表示する。
 - 棋譜は `strength-out/<実行開始の日時>/` に残る（git の管理外）。`shogello replay` で見返せて、`shogello-arena --analyze` で集計できる。
-- 時間の関わる対局は CPU の負荷で結果が変わる。ほかの重い処理が無い状態で回す。
+- 時間の関わる対局は CPU の負荷で結果が変わる。ほかの重い処理が無い状態で回す。時間をそろえた対局は、並行して回すと 1 手が遅くなるので、1 つずつ回す（`-timed-parallel`、既定 1）。
 
 ## この測り方の限界
 

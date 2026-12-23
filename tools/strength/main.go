@@ -39,6 +39,7 @@ type config struct {
 	games             int
 	seed              int64
 	parallel          int
+	timedParallel     int // of the matches with a time limit
 	openings          [][]engine.Move
 	dir               string // of the records of this run
 	commit, cpu, date string
@@ -55,6 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	games := fs.Int("games", 200, "games of each match: two from each opening")
 	seed := fs.Int64("seed", 1, "random seed of the openings and the agents")
 	parallel := fs.Int("parallel", 4, "shards of a match played at once")
+	timedParallel := fs.Int("timed-parallel", 1, "shards played at once in a match with a move time: moves are slower side by side")
 	timedList := fs.String("timed", "100ms,500ms", "move times of the alphabeta-mcts matches, comma separated (empty: none)")
 	out := fs.String("out", "strength-out", "directory of the game records")
 	recordPath := fs.String("record", "docs/strength/record.json", "file of the results to compare with")
@@ -87,8 +89,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if *games < 2 || *games%2 != 0 {
 		return bad("-games must be a positive even number")
 	}
-	if *parallel < 1 {
-		return bad("-parallel must be at least 1")
+	if *parallel < 1 || *timedParallel < 1 {
+		return bad("-parallel and -timed-parallel must be at least 1")
 	}
 	if *mateGames < 0 || *mateNodes < 1 {
 		return bad("-mate-games must not be negative and -mate-nodes must be positive")
@@ -121,7 +123,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	start := time.Now()
 	cfg := config{
-		games: 2 * len(openings), seed: *seed, parallel: *parallel, openings: openings,
+		games: 2 * len(openings), seed: *seed, parallel: *parallel, timedParallel: *timedParallel, openings: openings,
 		dir:    filepath.Join(*out, start.UTC().Format("20060102-150405.000000")),
 		commit: commit(), cpu: cpu(), date: start.Format(time.DateOnly),
 	}
@@ -261,9 +263,12 @@ func playShard(m match, seed int64, openings [][]engine.Move, dir string) shard 
 // runMatch plays one match, up to cfg.parallel shards at once.
 func runMatch(m match, cfg config) (result, error) {
 	r := result{match: m, Commit: cfg.commit, CPU: cfg.cpu, Date: cfg.date, Seed: cfg.seed, Parallel: cfg.parallel}
+	if m.MoveTime > 0 {
+		r.Parallel = max(cfg.timedParallel, 1)
+	}
 	chunks := slices.Collect(slices.Chunk(cfg.openings, shardOpenings))
 	shards := make([]shard, len(chunks))
-	slots := make(chan struct{}, cfg.parallel)
+	slots := make(chan struct{}, r.Parallel)
 	var wg sync.WaitGroup
 	for i, chunk := range chunks {
 		slots <- struct{}{}
@@ -285,12 +290,14 @@ func runMatch(m match, cfg config) (result, error) {
 		r.Draws += s.sum.Draws
 		r.ATimeouts += s.sum.ATimeouts
 		r.BTimeouts += s.sum.BTimeouts
+		r.AIllegal += s.sum.AIllegal
+		r.BIllegal += s.sum.BIllegal
 		times.Add(s.times)
 	}
 	r.Games = r.AWins + r.BWins + r.Draws
 
 	// Games that ran side by side slow each other down.
-	if cfg.parallel > 1 {
+	if r.Parallel > 1 {
 		s := playShard(m, cfg.seed, cfg.openings[:min(timedOpenings, len(cfg.openings))], "")
 		if s.err != nil {
 			return r, s.err

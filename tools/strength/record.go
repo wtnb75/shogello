@@ -19,6 +19,7 @@ type result struct {
 	match
 	Games, AWins, BWins, Draws     int
 	ATimeouts, BTimeouts           int
+	AIllegal, BIllegal             int
 	AMillisPerMove, BMillisPerMove float64
 	Commit, CPU, Date              string // Commit ends in "-dirty" with uncommitted changes
 	Seed                           int64
@@ -28,7 +29,7 @@ type result struct {
 // summary rebuilds the counts, from which the win rate, the interval and the Elo
 // difference are computed: the latter can be infinite, which JSON cannot hold.
 func (r result) summary() client.Summary {
-	return client.Summary{AWins: r.AWins, BWins: r.BWins, Draws: r.Draws, ATimeouts: r.ATimeouts, BTimeouts: r.BTimeouts}
+	return client.Summary{AWins: r.AWins, BWins: r.BWins, Draws: r.Draws, ATimeouts: r.ATimeouts, BTimeouts: r.BTimeouts, AIllegal: r.AIllegal, BIllegal: r.BIllegal}
 }
 
 // record is the results kept to compare a later measurement with.
@@ -103,6 +104,12 @@ func printResult(w io.Writer, r result, old record) {
 	lo, hi := sum.Wilson95()
 	printf("%s: %d games, A %.1f%% (%.1f-%.1f%%), Elo %+.0f, %.1fms / %.1fms per move\n",
 		matchTitle(r.match), r.Games, 100*sum.Score(), 100*lo, 100*hi, sum.Elo(), r.AMillisPerMove, r.BMillisPerMove)
+	if r.ATimeouts+r.BTimeouts > 0 {
+		printf("  timeout losses: A %d, B %d\n", r.ATimeouts, r.BTimeouts)
+	}
+	if r.AIllegal+r.BIllegal > 0 {
+		printf("  illegal move losses: A %d, B %d\n", r.AIllegal, r.BIllegal)
+	}
 	o, ok := old.find(r.match)
 	if !ok {
 		printf("  no record\n")

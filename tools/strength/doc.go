@@ -64,12 +64,12 @@ func millis(ms float64) string { return fmt.Sprintf("%.1f", ms) }
 
 // tables renders the sections that come from the record alone.
 func tables(rec record) map[string]string {
-	head := []string{"局数", "A の勝率", "95% 信頼区間", "Elo 差", "A の 1 手 (ms)", "B の 1 手 (ms)", "時間切れ負け A / B"}
+	head := []string{"局数", "A の勝率", "95% 信頼区間", "Elo 差", "A の 1 手 (ms)", "B の 1 手 (ms)", "時間切れ負け A / B", "反則負け A / B"}
 	var defaults, timed, param, conditions [][]string
 	count := map[[5]string]int{}
 	var order [][5]string
 	for _, r := range rec.Results {
-		rest := []string{millis(r.AMillisPerMove), millis(r.BMillisPerMove), fmt.Sprintf("%d / %d", r.ATimeouts, r.BTimeouts)}
+		rest := []string{millis(r.AMillisPerMove), millis(r.BMillisPerMove), fmt.Sprintf("%d / %d", r.ATimeouts, r.BTimeouts), fmt.Sprintf("%d / %d", r.AIllegal, r.BIllegal)}
 		switch r.Kind {
 		case kindDefault:
 			defaults = append(defaults, slices.Concat([]string{r.A, r.B}, strengthCells(r), rest))
@@ -118,7 +118,7 @@ func styleTable(a strength.Analysis) string {
 	return table([]string{"AI", "局数", "勝 / 敗 / 分", "先手の勝ち", "平均手数", "石打ち/局", "寝返らせた駒/局", "寝返られた駒/局",
 		"詰みを調べた局数", "詰みを逃した手（不明）", "詰みを与えた手（不明）"}, rows) +
 		"\n" + table([]string{"AI", "勝ち方", "負け方", "引き分け"}, ends) +
-		"\n`king` は王を取る（寝返らせる）、`move_limit` は手数上限での駒の差、`no_moves` は指せる手が無い、`timeout` は時間切れ。\n"
+		"\n`king` は王を取る（寝返らせる）、`move_limit` は手数上限での駒の差、`no_moves` は指せる手が無い、`timeout` は時間切れ、`illegal` は反則。\n"
 }
 
 // analyzeDefaults sums up the records of the default matches of a run.
