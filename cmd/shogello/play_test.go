@@ -452,6 +452,9 @@ func TestPlaySavesKifu(t *testing.T) {
 				t.Errorf("header %+v, %d moves:\n%s", h, len(moves), data)
 			}
 			wantPlay(t, m, "棋譜を保存しました")
+			if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o644 {
+				t.Errorf("%v, %v, want mode 0644", info, err)
+			}
 		}
 		m = finish(t, m, cmd)
 		check(m)
