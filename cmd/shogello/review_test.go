@@ -12,6 +12,7 @@ import (
 
 	"shogello/client"
 	"shogello/engine"
+	"shogello/judge"
 	"shogello/kifu"
 	"shogello/mate"
 )
@@ -233,7 +234,7 @@ func TestOtherMatingMoveIsNotMissed(t *testing.T) {
 	start := m.cur()
 	var mating []string
 	for _, mv := range start.Legal() {
-		if startsMate(t.Context(), &mate.Solver{MaxNodes: defaultMaxNodes}, start, mv) != mate.Mate ||
+		if judge.StartsMate(t.Context(), &mate.Solver{MaxNodes: defaultMaxNodes}, start, mv) != mate.Mate ||
 			slices.Contains(start.WinningMoves(), mv) {
 			continue
 		}
@@ -260,7 +261,7 @@ func TestGivenMatePointedOut(t *testing.T) {
 func TestUnavoidableMateIsNotPointedOut(t *testing.T) {
 	m := reviewOf(t, reviewHisshi, "９七と(86)")
 	start, quiet := m.states[0], m.moves[0]
-	if startsMate(t.Context(), &mate.Solver{MaxNodes: defaultMaxNodes}, start, quiet) == mate.Mate {
+	if judge.StartsMate(t.Context(), &mate.Solver{MaxNodes: defaultMaxNodes}, start, quiet) == mate.Mate {
 		t.Fatal("the move of White threatens the king")
 	}
 	for _, game := range []reviewModel{

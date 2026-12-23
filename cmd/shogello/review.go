@@ -10,6 +10,7 @@ import (
 
 	"shogello/client"
 	"shogello/engine"
+	"shogello/judge"
 	"shogello/kifu"
 	"shogello/mate"
 	"shogello/tui"
@@ -28,7 +29,7 @@ type reviewModel struct {
 
 	search int                // number of the last search for mates
 	cancel context.CancelFunc // of the running one, nil if none
-	report *report            // about the position shown, nil while searching
+	report *judge.Report      // about the position shown, nil while searching
 	first  tea.Cmd            // the search for the first position
 
 	asked      int                // number of the last request to the AI
@@ -41,7 +42,7 @@ type reviewModel struct {
 // modified once it is in a model; a change makes a copy.
 type branch struct {
 	// line[i] and frames[i] are the position after i moves of the branch.
-	line   []ply
+	line   []judge.Ply
 	frames []frame
 	input  tui.Input
 }
@@ -49,7 +50,7 @@ type branch struct {
 // mateMsg is the result of the search for mates with the number search.
 type mateMsg struct {
 	search int
-	report report
+	report judge.Report
 }
 
 // suggestMsg is the move that the AI chose for the request with the number asked.
@@ -72,18 +73,18 @@ func (m reviewModel) Init() tea.Cmd { return m.first }
 // cur is the position shown.
 func (m *reviewModel) cur() *engine.State {
 	if m.br != nil {
-		return m.br.line[len(m.br.line)-1].state
+		return m.br.line[len(m.br.line)-1].State
 	}
 	return m.states[m.pos]
 }
 
 // recent returns the position shown and up to two before it.
-func (m *reviewModel) recent() []ply {
-	var line []ply
+func (m *reviewModel) recent() []judge.Ply {
+	var line []judge.Ply
 	for i := max(m.pos-2, 0); i <= m.pos; i++ {
-		p := ply{state: m.states[i]}
+		p := judge.Ply{State: m.states[i]}
 		if i > 0 {
-			p.move = m.moves[i-1]
+			p.Move = m.moves[i-1]
 		}
 		line = append(line, p)
 	}
@@ -100,12 +101,12 @@ func (m *reviewModel) examine() tea.Cmd {
 	m.cancel = cancel
 	line := m.recent()
 	for i := range line {
-		line[i].state = line[i].state.Clone()
+		line[i].State = line[i].State.Clone()
 	}
 	id, maxNodes := m.search, m.maxNodes
 	return func() tea.Msg {
 		defer cancel()
-		return mateMsg{id, judge(ctx, maxNodes, line)}
+		return mateMsg{id, judge.Examine(ctx, maxNodes, line)}
 	}
 }
 
@@ -233,7 +234,7 @@ func (m *reviewModel) fork() {
 	in := tui.NewInput(s, m.ascii)
 	in.SetFlipped(m.frames[m.pos].flipped)
 	m.br = &branch{
-		line:   []ply{{state: s}},
+		line:   []judge.Ply{{State: s}},
 		frames: []frame{m.frames[m.pos]},
 		input:  in,
 	}
@@ -247,7 +248,7 @@ func (m *reviewModel) pressBranch(key tea.KeyPressMsg) {
 		if n := len(m.br.line) - 1; n > 0 {
 			b := *m.br
 			b.line, b.frames = b.line[:n], b.frames[:n]
-			setInput(&b.input, b.line[n-1].state, &b.frames[n-1])
+			setInput(&b.input, b.line[n-1].State, &b.frames[n-1])
 			m.br = &b
 		}
 	case "p":
@@ -279,7 +280,7 @@ func (m *reviewModel) play(mv engine.Move) {
 		panic("replay: " + err.Error()) // mv is legal
 	}
 	// Clipped, so that an older model keeps its positions.
-	b.line = append(slices.Clip(b.line), ply{s, mv})
+	b.line = append(slices.Clip(b.line), judge.Ply{State: s, Move: mv})
 	b.frames = append(slices.Clip(b.frames), f)
 	setInput(&b.input, s, &f)
 	m.br = &b
@@ -294,24 +295,24 @@ func (m *reviewModel) mateLines() []string {
 	side := sideNames[m.cur().Turn()]
 	text := "詰み: " + side + "に詰みはありません"
 	switch {
-	case r.over:
+	case r.Over:
 		text = "詰み: 終局しています"
-	case r.mate == mate.Mate:
+	case r.Mate == mate.Mate:
 		text = "詰み: " + side + "に詰みがあります"
-	case r.mate == mate.Unknown:
+	case r.Mate == mate.Unknown:
 		text = fmt.Sprintf("詰み: 分かりません（探索が上限の %d 節点に達しました）", m.maxNodes)
 	}
 	var points []string
-	switch r.missed {
-	case yes:
+	switch r.Missed {
+	case judge.Yes:
 		points = append(points, "詰みを逃した手です")
-	case unsure:
+	case judge.Unsure:
 		points = append(points, "詰みを逃したかは分かりません")
 	}
-	switch r.gave {
-	case yes:
+	switch r.Gave {
+	case judge.Yes:
 		points = append(points, "相手に詰みを与えた手です")
-	case unsure:
+	case judge.Unsure:
 		points = append(points, "詰みを与えたかは分かりません")
 	}
 	point := ""
