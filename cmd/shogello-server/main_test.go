@@ -83,7 +83,7 @@ func TestSecondSignalExitsAtOnce(t *testing.T) {
 		defer close(eof)
 		for sc := bufio.NewScanner(stderr); sc.Scan(); {
 			t.Log(sc.Text())
-			if strings.HasSuffix(sc.Text(), "INFO waiting for running games") {
+			if strings.Contains(sc.Text(), "INFO waiting for running games") {
 				close(waiting)
 			}
 		}

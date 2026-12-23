@@ -182,10 +182,10 @@ func TestStopReturnsWhileClientsKeepQueueing(t *testing.T) {
 	wg.Wait()
 }
 
-// A client that does not take what is queued for it must not delay the stop.
-func TestStopDoesNotWaitForStalledClient(t *testing.T) {
-	ts := newTestServer(t, func(c *Config) { c.closeTimeout = 200 * time.Millisecond })
-	nc, _ := ts.dialTCP(t) // never reads after the upgrade
+// queueStalled queues a client that never reads after the upgrade.
+func (ts *testServer) queueStalled(t *testing.T) {
+	t.Helper()
+	nc, _ := ts.dialTCP(t)
 	for _, msg := range []any{proto.Hello{Name: "stalled", Protocol: proto.Version}, proto.Queue{}} {
 		data, err := proto.Encode(msg)
 		if err != nil {
@@ -198,6 +198,12 @@ func TestStopDoesNotWaitForStalledClient(t *testing.T) {
 		}
 	}
 	waitQueueLen(t, ts.Server, 1)
+}
+
+// A client that does not take what is queued for it must not delay the stop.
+func TestStopDoesNotWaitForStalledClient(t *testing.T) {
+	ts := newTestServer(t, func(c *Config) { c.closeTimeout = 200 * time.Millisecond })
+	ts.queueStalled(t)
 	ts.mu.Lock()
 	for range 4 { // far more than the socket buffers hold
 		ts.queue[0].push(make([]byte, 8<<20))
@@ -209,4 +215,26 @@ func TestStopDoesNotWaitForStalledClient(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the stalled client delays the stop")
 	}
+}
+
+// A client whose send buffer overflows is dropped, even by a push made with
+// Server.mu held.
+func TestFullBufferDropsClient(t *testing.T) {
+	ts := newTestServer(t)
+	ts.queueStalled(t)
+	ts.mu.Lock()
+	c := ts.queue[0]
+	c.push(make([]byte, 8<<20)) // blocks the writer
+	for range 2 * cap(c.out) {  // the writer may still take a few
+		c.push([]byte("x"))
+	}
+	ts.mu.Unlock()
+
+	// Well before the write timeout of writeLoop would close it anyway.
+	select {
+	case <-c.done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the client with a full buffer was not disconnected")
+	}
+	waitQueueLen(t, ts.Server, 0)
 }

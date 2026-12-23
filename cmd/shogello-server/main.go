@@ -59,6 +59,6 @@ func main() {
 		slog.Error("server failed", "err", err)
 		os.Exit(1)
 	}
-	slog.Info("waiting for running games")
+	slog.Info("waiting for running games; a second signal exits at once and loses them")
 	srv.Wait()
 }
