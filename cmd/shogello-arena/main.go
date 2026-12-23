@@ -186,8 +186,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		opt.OnGame = onGame
 	}
-	var times moveTimes
-	opt.OnGame = times.count(opt.OnGame)
+	var times strength.MoveTimes
+	opt.OnGame = times.Count(opt.OnGame)
 
 	if !useSPRT {
 		var sum client.Summary
@@ -202,7 +202,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		report(stdout, *nameA, *nameB, sum)
-		times.report(stdout)
+		reportTimes(stdout, &times)
 		return 0
 	}
 	res, err := client.MatchSPRT(a, b, sprt, opt)
@@ -211,7 +211,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	report(stdout, *nameA, *nameB, res.Summary)
-	times.report(stdout)
+	reportTimes(stdout, &times)
 	lower, upper := sprt.Bounds()
 	var verdict string
 	switch res.Verdict {

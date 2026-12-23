@@ -5,3 +5,4 @@ tools/ludii/*.class
 .superpowers/
 .solo/cache/
 .flow/
+strength-out/
