@@ -17,3 +17,7 @@ tasks:
     desc: Measure the strength of the AIs (task strength -- [flags] [agent]; takes hours)
     cmds:
       - go run ./tools/strength {{.CLI_ARGS}}
+  versus:
+    desc: Play the current AI against that of another version (task versus -- [flags] <version> <agent>)
+    cmds:
+      - go run ./tools/versus {{.CLI_ARGS}}
