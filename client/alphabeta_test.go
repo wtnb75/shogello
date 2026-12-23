@@ -212,8 +212,15 @@ func TestAlphaBetaDepthLimit(t *testing.T) {
 		mustChoose(t, c, a, s)
 		return c.calls
 	}
-	if got, want := nodes(0), nodes(DefaultSearchDepth); got != want {
-		t.Errorf("without a deadline: %d nodes, want the %d of the default depth", got, want)
+	if DefaultSearchDepth != 4 {
+		t.Errorf("DefaultSearchDepth = %d, want 4", DefaultSearchDepth)
+	}
+	got := nodes(0)
+	if want := nodes(4); got != want {
+		t.Errorf("without a deadline: %d nodes, want the %d of depth 4", got, want)
+	}
+	if shallow := nodes(3); got <= shallow {
+		t.Errorf("without a deadline: %d nodes, want more than the %d of depth 3", got, shallow)
 	}
 
 	a := NewAlphaBetaAgent(1)
