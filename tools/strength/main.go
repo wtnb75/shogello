@@ -19,6 +19,7 @@ import (
 
 	"shogello/client"
 	"shogello/engine"
+	"shogello/mate"
 	"shogello/opening"
 	"shogello/strength"
 )
@@ -63,7 +64,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	save := fs.Bool("save", false, "with an agent name: update the record and the document with the results")
 	docPath := fs.String("doc", "docs/strength.md", "document whose tables are written")
 	mateGames := fs.Int("mate-games", 20, "games of each default match searched for mates")
-	mateNodes := fs.Int("mate-nodes", 100000, "node limit of one search for a mate")
+	mateNodes := fs.Int("mate-nodes", mate.DefaultMaxNodes, "node limit of one search for a mate")
 	fs.Usage = func() {
 		printf(stderr, "usage: strength [flags] [agent]\nWithout an agent name everything is measured and recorded.\n")
 		fs.PrintDefaults()

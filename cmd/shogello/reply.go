@@ -8,7 +8,7 @@ import (
 )
 
 // defaultMaxNodes is the node limit of one search for a mate.
-const defaultMaxNodes = 100000
+const defaultMaxNodes = mate.DefaultMaxNodes
 
 // defence is the answer to a move of the attacker.
 type defence struct {
@@ -81,16 +81,9 @@ func keepsKing(s *engine.State, reply engine.Move) bool {
 	return t.Result() == engine.Ongoing && t.WinningMoves() == nil
 }
 
-// shortest returns the shortest mate of s that the searches find, or line, a
-// mate of s, if they find none shorter.
+// shortest is mate.Solver.Shortest.
 func shortest(ctx context.Context, sv *mate.Solver, s *engine.State, line []engine.Move) []engine.Move {
-	// A mate within n moves is a mate of the game whose move limit is after n+1.
-	for n := 1; n < len(line) && s.Ply()+n+1 < s.MoveLimit(); n += 2 {
-		if r := sv.Solve(ctx, s.WithMoveLimit(s.Ply()+n+1)); r.Verdict == mate.Mate {
-			return r.Moves
-		}
-	}
-	return line
+	return sv.Shortest(ctx, s, line)
 }
 
 // winOf is the result of a game that c has won.

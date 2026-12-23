@@ -108,6 +108,17 @@ func TestSaveLeavesNoTempFiles(t *testing.T) {
 	}
 }
 
+func TestSaveKifuMode(t *testing.T) {
+	st := NewStore(t.TempDir())
+	path, err := st.Save(testHeader(), testMoves, engine.Draw, testRecord("g", "move_limit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o644 {
+		t.Errorf("%v, %v, want mode 0644", info, err)
+	}
+}
+
 func TestSaveRejectsBadGameID(t *testing.T) {
 	st := NewStore(t.TempDir())
 	for _, id := range []string{"", "../x", "a/b", `a\b`} {

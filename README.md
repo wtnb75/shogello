@@ -82,7 +82,9 @@ task versus -- --games 40 --seed 3 HEAD~1 alphabeta:depth=3
 - `--openings` は `--games` と SPRT のフラグとは併用できない。`--kifu-dir` で書き出す棋譜は序盤の手を含む。
 - 序盤集は持ち石と手数上限が既定の対局向け。
 
-サーバのフラグ: `--addr`（`:8080`）、`--data-dir`（`./data`）、`--stones`（10）、`--move-limit`（100）、`--move-timeout`（10s）、`--hello-timeout`（10s）、`--idle-timeout`（1h）、`--max-conns`（100）。時間と接続数の指定は、0 以下だと既定値になる。
+サーバのフラグ: `--addr`（`:8080`）、`--data-dir`（`./data`）、`--stones`（10）、`--move-limit`（100）、`--move-timeout`（10s）、`--hello-timeout`（10s）、`--idle-timeout`（1h）、`--max-conns`（100）。時間と接続数の指定は、0 以下だと既定値になる。`--stones` は 0 以上、`--move-limit` は 1 以上を指定する（範囲外は起動時にエラー）。
+
+サーバは SIGINT（Ctrl-C）か SIGTERM を受けると停止を始める。以後は新しい対局を始めず、待ち行列の接続と対局を終えた接続を閉じ、後から `queue` を送った接続も閉じる（close status は 1001 going away）。進行中の対局は最後まで打たせ、棋譜と結果を保存してから、その 2 人の接続を閉じる。進行中の対局が無くなったら終了する。2 回目の信号を受けると、対局を待たずにすぐ終了する（終了コード 1。打ちかけの対局の棋譜と結果は残らない。保存の途中だった対局は、棋譜だけが残って `results.jsonl` に行が無いことがある）。停止で閉じる接続は、5 秒以内に受け取りきらなければ切る。終了と同時に `queue` を送った接続は、close status が届かずに切れることがある。
 
 棋譜は `data/kifu/<日時>-<局>.kifu`（v1 形式）に、1 局ごとの結果（勝敗・理由・手数）は `data/results.jsonl` に書かれる。時間切れ・反則・切断で終わった局の棋譜には、`# 理由：…` の行が付く。
 
@@ -227,6 +229,7 @@ r := (&mate.Solver{MaxNodes: 100000}).Solve(ctx, state) // state は変更され
 - 節点数の上限（`MaxNodes`、0 は無制限）か `ctx` の打ち切りに達すると `Unknown`。
 - 手順の受けの手は、探索で見つけた証明の中で最も長く粘る手。手順は最短とは限らず、受けも最善とは限らない。
 - `SolveExcept(ctx, state, moves...)` は、指定した手を初手にしない詰みを調べる。`Solve` で詰みが見つかった後、その初手を除いて `mate.NoMate` なら、詰ます初手は 1 つだけ。
+- `Shortest(ctx, state, line)` は、詰みの手順 `line` より短い詰みを手数上限を下げながら探し、見つからなければ `line` を返す。コマンドが使う節点数の上限の既定値は `mate.DefaultMaxNodes`（100000）。
 
 ### 詰み問題集を作る
 
@@ -365,6 +368,7 @@ agent := client.NewBookAgent(b, client.NewGreedyAgent(1), 1, client.BookOptions{
 - 接続してから `--hello-timeout` 以内に `hello` を送らない接続は、`error`（`hello_timeout`）を送って切断する。
 - `queue` してから `--idle-timeout` が過ぎても対局が始まらない接続（待ち行列から外す）と、対局していない間に `--idle-timeout` の間何も送らない接続は、`error`（`idle_timeout`）を送って切断する。対局中にかかるのは 1 手のタイムアウトだけ。
 - WebSocket の同時接続数が `--max-conns` に達している間の接続は、WebSocket を確立せず HTTP 503 で拒否する（`error` は届かない）。
+- サーバは停止中、`queue` を送った接続、待ち行列の接続、対局を終えた接続を close status 1001（going away）で閉じる。進行中の対局は続き、`end` を送ってから閉じる。
 - `reason`: `king_captured` / `move_limit` / `no_moves` / `illegal_move` / `timeout` / `disconnect`。
 
 ## ルールの確認（Ludii）
@@ -375,4 +379,4 @@ CI（GitHub Actions、`.github/workflows/ci.yml`）は push と pull request で
 
 ## 設計
 
-`docs/superpowers/specs/2026-12-21-match-server-design.md`（設計書）と `docs/superpowers/plans/2026-12-21-match-server.md`（実装計画）。
+`docs/superpowers/specs/2026-12-21-match-server-design.md`（設計書）と `docs/superpowers/plans/2026-12-21-match-server.md`（実装計画）は、対戦サーバを作った当時の記録で、その後の変更は反映していない。現在の仕様はこの README。

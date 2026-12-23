@@ -58,7 +58,9 @@ type SPRT struct {
 	MaxGames    int     // give up without a verdict after this many games
 }
 
-func (p SPRT) validate() error {
+// Validate reports whether the values of the test can be used. MatchSPRT calls
+// it before the first game.
+func (p SPRT) Validate() error {
 	// The comparisons are negated so that NaN fails them.
 	p0, p1 := expectedScore(p.Elo0), expectedScore(p.Elo1)
 	switch {
@@ -116,7 +118,7 @@ type SPRTResult struct {
 // two games only.
 func MatchSPRT(a, b Agent, p SPRT, opt Options) (SPRTResult, error) {
 	var res SPRTResult
-	if err := p.validate(); err != nil {
+	if err := p.Validate(); err != nil {
 		return res, err
 	}
 	lower, upper := p.Bounds()

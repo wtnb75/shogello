@@ -106,6 +106,12 @@ func parseResult(s string) engine.Result {
 }
 
 func (c *session) playGame(ctx context.Context, m proto.Matched, agent Agent) (GameResult, error) {
+	if m.Stones < 0 {
+		return GameResult{}, fmt.Errorf("matched with stones %d, want 0 or more", m.Stones)
+	}
+	if m.MoveLimit < 1 {
+		return GameResult{}, fmt.Errorf("matched with move limit %d, want 1 or more", m.MoveLimit)
+	}
 	state := engine.NewGame(m.Stones, m.MoveLimit)
 	c.unanswered = false // a late reply to the last game's move precedes matched
 	for {
@@ -148,6 +154,9 @@ func (c *session) answer(ctx context.Context, m proto.Matched, state *engine.Sta
 	legal := state.Legal()
 	if len(legal) != len(t.Legal) {
 		return "", errors.New("out of sync: the legal move lists differ")
+	}
+	if len(legal) == 0 {
+		return "", errors.New("turn with no legal moves")
 	}
 
 	budget := time.Duration(m.MoveTimeoutMs) * time.Millisecond * 9 / 10

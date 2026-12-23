@@ -243,7 +243,7 @@ func replaceFile(path string, data []byte) error {
 	}
 	defer func() { _ = os.Remove(f.Name()) }() // there is none after the rename
 	_, err = f.Write(data)
-	if err := errors.Join(err, f.Chmod(0o644), f.Close()); err != nil {
+	if err := errors.Join(err, f.Chmod(0o644), f.Sync(), f.Close()); err != nil {
 		return err
 	}
 	return os.Rename(f.Name(), path)

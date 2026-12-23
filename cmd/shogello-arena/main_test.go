@@ -107,9 +107,37 @@ func TestRunRejectsBadFlags(t *testing.T) {
 	}
 	for _, args := range cases {
 		var out, errOut strings.Builder
-		if code := run(args, &out, &errOut); code == 0 || errOut.Len() == 0 {
-			t.Errorf("%v: exit %d, stderr %q; want an error", args, code, errOut.String())
+		if code := run(args, &out, &errOut); code != 2 || errOut.Len() == 0 {
+			t.Errorf("%v: exit %d, stderr %q; want a usage error", args, code, errOut.String())
 		}
+	}
+}
+
+func TestRunRejectsNonPositiveGames(t *testing.T) {
+	for _, games := range []string{"0", "-1"} {
+		var out, errOut strings.Builder
+		if code := run([]string{"--games", games}, &out, &errOut); code != 2 {
+			t.Errorf("--games %s: exit %d, want 2", games, code)
+		}
+		for _, w := range []string{"--games must be positive", "Usage of shogello-arena"} {
+			if !strings.Contains(errOut.String(), w) {
+				t.Errorf("--games %s: stderr lacks %q:\n%s", games, w, errOut.String())
+			}
+		}
+		if out.Len() != 0 {
+			t.Errorf("--games %s: stdout %q, want nothing", games, out.String())
+		}
+	}
+}
+
+func TestRunChecksSPRTBeforeWritingKifu(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "kifu")
+	var out, errOut strings.Builder
+	if code := run([]string{"--alpha", "0", "--kifu-dir", dir}, &out, &errOut); code != 2 {
+		t.Errorf("exit %d, want 2: %s", code, errOut.String())
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("the kifu directory was made (stat error %v)", err)
 	}
 }
 
