@@ -102,27 +102,149 @@ func TestMCTSAvoidsExposingTheKing(t *testing.T) {
 		if s.WinningMoves() != nil {
 			continue
 		}
-		me := s.Turn()
-		var safe []engine.Move
-		legal := s.Legal()
-		for _, m := range legal {
-			mustApply(t, s, m)
-			if !s.KingThreatened(me) {
-				safe = append(safe, m)
-			}
-			s.Undo()
-		}
+		safe, legal := keepsTheKing(t, s), s.Legal()
 		// Only positions where a random move is likely to lose at once.
 		if len(safe) == 0 || len(safe)*2 > len(legal) {
 			continue
 		}
 		tried++
-		if m := mustChoose(t, context.Background(), mctsWith(1, 4*len(legal)+100), s); !slices.Contains(safe, m) {
+		// The root has all the moves here, unlike the one of Choose, so only the
+		// results of the search keep it away from the losing ones.
+		root := search(s, legal, 4*len(legal)+100)
+		if m := root.mostVisited().move; !slices.Contains(safe, m) {
 			t.Errorf("ply %d: chose %+v, which loses the king; %d of %d moves are safe", s.Ply(), m, len(safe), len(legal))
 		}
 	}
 	if tried == 0 {
 		t.Error("no position with a threat to answer")
+	}
+}
+
+// keepsTheKing returns the moves of the ongoing position s after which the
+// opponent cannot take the king of the player to move.
+func keepsTheKing(t *testing.T, s *engine.State) []engine.Move {
+	t.Helper()
+	me := s.Turn()
+	var safe []engine.Move
+	for _, m := range s.Legal() {
+		mustApply(t, s, m)
+		if !s.KingThreatened(me) {
+			safe = append(safe, m)
+		}
+		s.Undo()
+	}
+	return safe
+}
+
+// exposed returns positions without a winning move in which some of the moves
+// lose the king, the ones where most of them do so included.
+func exposed(t *testing.T) []*engine.State {
+	t.Helper()
+	var found []*engine.State
+	var mostly int
+	for _, s := range positions(40, engine.DefaultMoveLimit) {
+		if s.WinningMoves() != nil {
+			continue
+		}
+		safe, legal := keepsTheKing(t, s), s.Legal()
+		if len(safe) == 0 || len(safe) == len(legal) {
+			continue
+		}
+		if len(safe)*2 <= len(legal) {
+			mostly++
+		} else if len(found) >= 20 {
+			continue
+		}
+		found = append(found, s)
+	}
+	if mostly == 0 {
+		t.Fatal("no position where most moves lose the king")
+	}
+	return found
+}
+
+// Even with a single playout, or none at all, the move never loses the king.
+func TestMCTSNeverExposesTheKing(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, s := range exposed(t) {
+		safe := keepsTheKing(t, s)
+		for seed := range int64(10) {
+			for _, ctx := range []context.Context{context.Background(), cancelled} {
+				m := mustChoose(t, ctx, mctsWith(seed, 1), s)
+				if !slices.Contains(safe, m) {
+					t.Fatalf("ply %d, seed %d, cancelled %t: chose %+v, which loses the king", s.Ply(), seed, ctx.Err() != nil, m)
+				}
+			}
+		}
+	}
+}
+
+// search runs playouts rounds on s from a root with the moves.
+func search(s *engine.State, moves []engine.Move, playouts int) *mctsNode {
+	m := &mcts{ctx: context.Background(), state: s, rng: rand.New(rand.NewSource(1)), exploration: exploration}
+	root := &mctsNode{untried: slices.Clone(moves), expanded: true}
+	for range playouts {
+		m.iterate(root)
+	}
+	return root
+}
+
+// Below the root too, the tree has no child that loses the king of its player
+// when that player can keep it.
+func TestMCTSTreeDoesNotExposeTheKing(t *testing.T) {
+	found := exposed(t)
+	var checked int
+	for _, s := range found[:min(5, len(found))] {
+		var walk func(n *mctsNode)
+		walk = func(n *mctsNode) {
+			for _, child := range n.children {
+				mustApply(t, s, child.move)
+				if len(child.children) > 0 && !s.KingThreatened(s.Turn().Opp()) {
+					if safe := keepsTheKing(t, s); len(safe) > 0 {
+						if len(safe) < len(s.Legal()) {
+							checked++
+						}
+						for _, c := range child.children {
+							if !slices.Contains(safe, c.move) {
+								t.Fatalf("ply %d: the tree has %+v, which loses the king", s.Ply(), c.move)
+							}
+						}
+					}
+				}
+				walk(child)
+				s.Undo()
+			}
+		}
+		walk(search(s, s.Legal(), 1500))
+	}
+	if checked == 0 {
+		t.Error("no node with a move to leave out")
+	}
+}
+
+// With no move that keeps the king, the search still plays a legal one.
+func TestMCTSPlaysOnWhenTheKingIsLost(t *testing.T) {
+	var tried int
+	for _, s := range positions(200, engine.DefaultMoveLimit) {
+		if tried == 3 {
+			break
+		}
+		if s.Result() != engine.Ongoing || s.WinningMoves() != nil || len(keepsTheKing(t, s)) != 0 {
+			continue
+		}
+		tried++
+		if got, want := movesToSearch(s), s.Legal(); !slices.Equal(got, want) {
+			t.Errorf("ply %d: the tree follows %d moves, want all %d", s.Ply(), len(got), len(want))
+		}
+		ply := s.Ply()
+		mustChoose(t, context.Background(), mctsWith(1, 20), s)
+		if s.Ply() != ply {
+			t.Errorf("ply %d after the search, want %d", s.Ply(), ply)
+		}
+	}
+	if tried == 0 {
+		t.Error("no position where the king is lost")
 	}
 }
 

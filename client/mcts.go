@@ -21,8 +21,10 @@ const exploration = math.Sqrt2
 // only playouts to the end of the game, in which a move that takes the king (or
 // wins on the last move of the game) is always played and the others are
 // uniformly random. A move that captures or flips the king is played without a
-// search. Otherwise it plays the move that the search visited most. The tree is
-// not kept for the next move. Its fields must not change while the agent is used.
+// search. Otherwise it plays the move that the search visited most. Neither the
+// move nor the tree lets the opponent take the king with its next move, unless
+// every move does (the playouts do not care). The tree is not kept for the next
+// move. Its fields must not change while the agent is used.
 type MCTSAgent struct {
 	// MaxPlayouts is the largest number of playouts per move. Zero or negative
 	// means no limit if ctx has a deadline, and DefaultPlayouts if not.
@@ -60,7 +62,8 @@ func (a *MCTSAgent) Choose(ctx context.Context, state *engine.State, legal []eng
 			limit = math.MaxInt
 		}
 	}
-	root := &mctsNode{untried: slices.Clone(legal), expanded: true}
+	moves := keepingTheKing(state, legal)
+	root := &mctsNode{untried: slices.Clone(moves), expanded: true}
 	c := a.Exploration
 	if c <= 0 {
 		c = exploration
@@ -71,7 +74,7 @@ func (a *MCTSAgent) Choose(ctx context.Context, state *engine.State, legal []eng
 
 	best := root.mostVisited()
 	if best == nil { // no time for a single playout
-		return legal[rng.Intn(len(legal))], nil
+		return moves[rng.Intn(len(moves))], nil
 	}
 	return best.move, nil
 }
@@ -194,12 +197,30 @@ func (s *mcts) playout() (engine.Result, bool) {
 }
 
 // movesToSearch returns the moves of an ongoing position that the tree follows:
-// only the winning ones if the player to move can take the king.
+// only the winning ones if the player to move can take the king, and otherwise
+// those that keep its own king.
 func movesToSearch(s *engine.State) []engine.Move {
 	if s.KingThreatened(s.Turn().Opp()) {
 		return s.WinningMoves()
 	}
-	return s.Legal()
+	return keepingTheKing(s, s.Legal())
+}
+
+// keepingTheKing returns the moves after which the opponent cannot capture or
+// flip the king of the player to move with its next move, or all the moves if
+// there is no such move. It does not change moves; the state is restored before
+// it returns.
+func keepingTheKing(s *engine.State, moves []engine.Move) []engine.Move {
+	me := s.Turn()
+	safe := slices.DeleteFunc(slices.Clone(moves), func(m engine.Move) bool {
+		mustPlay(s, m)
+		defer s.Undo()
+		return s.KingThreatened(me)
+	})
+	if len(safe) == 0 {
+		return moves
+	}
+	return safe
 }
 
 // playoutMove chooses the move of a playout in an ongoing position: one that
