@@ -25,6 +25,16 @@ func main() {
 	idleTimeout := flag.Duration("idle-timeout", time.Hour, "time in the queue, or silent outside a game")
 	maxConns := flag.Int("max-conns", 100, "simultaneous connections")
 	flag.Parse()
+	// A kifu with negative stones could not be read back, and server.New would
+	// silently replace a move limit below 1 with the default.
+	if *stones < 0 {
+		slog.Error("--stones must be 0 or more", "stones", *stones)
+		os.Exit(2)
+	}
+	if *moveLimit < 1 {
+		slog.Error("--move-limit must be 1 or more", "move-limit", *moveLimit)
+		os.Exit(2)
+	}
 	if *helloTimeout <= 0 {
 		*helloTimeout = 10 * time.Second // http.Server would read 0 as "no timeout"
 	}
