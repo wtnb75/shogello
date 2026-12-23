@@ -12,7 +12,7 @@ import (
 
 // DefaultSearchDepth is the depth to which an AlphaBetaAgent without a MaxDepth
 // searches when there is no time limit.
-const DefaultSearchDepth = 3
+const DefaultSearchDepth = 4
 
 // EvalWeights are the weights of the evaluation of a position, seen by the
 // player to move. A zero weight drops its term.
@@ -21,6 +21,7 @@ type EvalWeights struct {
 	KingDanger int // penalty if the opponent threatens to take the king with its next move
 	Stone      int // per stone in hand more than the opponent
 	Mobility   int // per square more than the opponent that the pieces can move to
+	Guard      int // per own piece next to the king more than next to the opponent's
 }
 
 // DefaultEvalWeights are the weights of NewAlphaBetaAgent.
@@ -206,5 +207,31 @@ func (w EvalWeights) evaluate(s *engine.State) int {
 	if w.KingDanger != 0 && s.KingThreatened(me) {
 		v -= w.KingDanger
 	}
+	if w.Guard != 0 {
+		v += w.Guard * (kingGuards(s, me) - kingGuards(s, me.Opp()))
+	}
 	return v
+}
+
+// kingGuards counts the pieces of c, stones included, on the squares next to
+// the king of c.
+func kingGuards(s *engine.State, c engine.Color) int {
+	king := engine.Piece{Kind: engine.King, Owner: c}
+	n := 0
+	for q := engine.Square(0); q < engine.NumSq; q++ {
+		if s.At(q) != king {
+			continue
+		}
+		kx, ky := q.XY()
+		for y := max(ky-1, 0); y <= min(ky+1, engine.Size-1); y++ {
+			for x := max(kx-1, 0); x <= min(kx+1, engine.Size-1); x++ {
+				p := s.At(engine.Square(y*engine.Size + x))
+				if (x != kx || y != ky) && p.Kind != engine.NoPiece && p.Owner == c {
+					n++
+				}
+			}
+		}
+		break
+	}
+	return n
 }

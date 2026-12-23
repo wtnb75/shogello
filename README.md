@@ -23,11 +23,11 @@ task build                                   # bin/ に 7 つのコマンドを�
 
 `shogello-arena` は AI を `--a`、`--b` で選び（`random`、`greedy`、`alphabeta`、`mcts`。既定はどちらも `random`）、A の勝率（引き分けは 0.5 勝）、95% 信頼区間（Wilson 区間）、推定レーティング差（Elo、全勝・全敗では ±Inf）、A と B の 1 手あたりの平均時間を表示する。
 
-AI の名前の後に `:キー=値,...` を付けると、その AI の設定を変える（例 `--a alphabeta:depth=4,stone=0`）。指定しないキーは既定値のまま。指定の文字列がそのまま AI の名前として結果と棋譜に使われる。知らないキーや不正な値はエラーになる。
+AI の名前の後に `:キー=値,...` を付けると、その AI の設定を変える（例 `--a alphabeta:depth=3,stone=0`）。指定しないキーは既定値のまま。指定の文字列がそのまま AI の名前として結果と棋譜に使われる。知らないキーや不正な値はエラーになる。
 
 | AI | キー |
 |---|---|
-| `alphabeta` | `depth`（読みの深さの上限。既定は時間制限が無ければ 3）、評価の重み `piece`（100）、`king`（150）、`stone`（50）、`mobility`（2） |
+| `alphabeta` | `depth`（読みの深さの上限。既定は時間制限が無ければ 4）、評価の重み `piece`（100）、`king`（150）、`stone`（50）、`mobility`（2）、`guard`（王の隣の 8 マスにある味方の駒の数の差に掛ける重み。0） |
 | `mcts` | `playouts`（500）、`c`（UCB1 の探索定数。√2） |
 
 AI ごとの強さと設定の効果は `docs/strength.md` にまとめている（`task strength` で測り直せる）。
@@ -139,7 +139,7 @@ AI の版は区別しないので、版ごとに比べるときは名前に版�
 `shogello play [--ai <名前>] [--side black|white] [--kifu-dir <dir>] [--ascii]` は、サーバを使わずに端末で AI と対戦する。
 
 - `--ai` は相手の AI（`random`、`greedy`、`alphabeta`、`mcts`。既定 `alphabeta`）、`--side` は自分の先後（`black` が先手。既定 `black`）。知らない値は終了コード 2 になる。
-- 持ち時間は無い。`alphabeta` は `client.DefaultSearchDepth`（3）手まで読み、`mcts` は `client.DefaultPlayouts`（500）回の試行で指す。AI の思考中は「考え中」と表示し、キー操作は受け付ける。
+- 持ち時間は無い。`alphabeta` は `client.DefaultSearchDepth`（4）手まで読み、`mcts` は `client.DefaultPlayouts`（500）回の試行で指す。AI の思考中は「考え中」と表示し、キー操作は受け付ける。
 - 持ち石は 10、手数上限は 100。
 
 | キー | 操作 |
@@ -189,7 +189,7 @@ sum, err := client.MatchOpenings(a, b, openings, client.Options{})
 
 `client.NewAlphaBetaAgent(seed)` は反復深化のアルファベータ探索の AI。`ctx` の期限まで 1 手ずつ深く読み、期限が来たらそれまでの最善手を返す（勝ち負けを読み切った場合は、期限を待たずに返す）。王を取る・寝返らせる手はどの深さでも即勝ちとして扱う。静止探索と置換表は無い。
 
-- 深さの上限は `MaxDepth` フィールドで指定する。0 以下（既定）の場合、`ctx` に期限があれば期限か手数上限まで読み、期限が無ければ `client.DefaultSearchDepth`（3）手まで読む。
+- 深さの上限は `MaxDepth` フィールドで指定する。0 以下（既定）の場合、`ctx` に期限があれば期限か手数上限まで読み、期限が無ければ `client.DefaultSearchDepth`（4）手まで読む。
 - 評価値の重みは `Weights` フィールド（`client.EvalWeights`）: 盤上の駒数差（石を含む。`Piece` = 100）、次の 1 手で自分の王が取られる・反転される危険の減点（`KingDanger` = 150）、持ち石の数の差（`Stone` = 50）、盤上の駒の移動先の数の差（`Mobility` = 2）。
 - 手は、駒を取る手、駒数差が増える（反転が多い）手の順に読み、前の深さの最善手を最初に読む。価値が同じで読む順にも差がない手は、乱数で選ぶ。持ち時間が無ければ、同じ seed なら同じように指す。
 

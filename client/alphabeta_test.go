@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/rand"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -212,8 +213,15 @@ func TestAlphaBetaDepthLimit(t *testing.T) {
 		mustChoose(t, c, a, s)
 		return c.calls
 	}
-	if got, want := nodes(0), nodes(DefaultSearchDepth); got != want {
-		t.Errorf("without a deadline: %d nodes, want the %d of the default depth", got, want)
+	if DefaultSearchDepth != 4 {
+		t.Errorf("DefaultSearchDepth = %d, want 4", DefaultSearchDepth)
+	}
+	got := nodes(0)
+	if want := nodes(4); got != want {
+		t.Errorf("without a deadline: %d nodes, want the %d of depth 4", got, want)
+	}
+	if shallow := nodes(3); got <= shallow {
+		t.Errorf("without a deadline: %d nodes, want more than the %d of depth 3", got, shallow)
 	}
 
 	a := NewAlphaBetaAgent(1)
@@ -224,6 +232,37 @@ func TestAlphaBetaDepthLimit(t *testing.T) {
 	mustChoose(t, ctx, a, s)
 	if took := time.Since(start); took > 10*time.Second {
 		t.Errorf("MaxDepth 1 with a deadline: took %v", took)
+	}
+}
+
+func TestEvaluateKingGuards(t *testing.T) {
+	for _, tc := range []struct {
+		name, position string
+		black          int // black's guards minus white's
+	}{
+		{"own pieces next to the king", "4k4/9/9/9/9/9/9/3GG4/4K4 b 0 0 0 100", 2},
+		{"two squares away", "4k4/9/9/9/9/9/2GGG4/9/4K4 b 0 0 0 100", 0},
+		{"all eight squares", "4k4/9/9/9/9/9/3GGG3/3GKG3/3GGG3 b 0 0 0 100", 8},
+		{"corner, stones count, opponent pieces do not", "kP7/po7/9/9/9/9/9/7G1/7GK b 0 0 0 100", 0},
+		{"corner", "k8/9/9/9/9/9/9/7G1/7GK b 0 0 0 100", 2},
+		{"no wrap to the next rank", "4k4/9/9/9/9/9/9/8K/G8 b 0 0 0 100", 0},
+	} {
+		for _, turn := range []string{"b", "w"} {
+			s, err := engine.ParsePosition(strings.Replace(tc.position, " b ", " "+turn+" ", 1))
+			if err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+			want := 7 * tc.black
+			if turn == "w" {
+				want = -want
+			}
+			if got := (EvalWeights{Guard: 7}).evaluate(s); got != want {
+				t.Errorf("%s, %s to move: value %d, want %d", tc.name, turn, got, want)
+			}
+			if got := (EvalWeights{}).evaluate(s); got != 0 {
+				t.Errorf("%s, %s to move: value %d without weights, want 0", tc.name, turn, got)
+			}
+		}
 	}
 }
 
