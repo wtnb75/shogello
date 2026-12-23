@@ -30,6 +30,7 @@ var kinds = map[string]kind{
 			"mobility": intKey(0, func(a client.Agent, n int) {
 				a.(*client.AlphaBetaAgent).Weights.Mobility = n
 			}),
+			"guard": intKey(0, func(a client.Agent, n int) { a.(*client.AlphaBetaAgent).Weights.Guard = n }),
 		},
 	},
 	"greedy": {new: func(seed int64) client.Agent { return client.NewGreedyAgent(seed) }},

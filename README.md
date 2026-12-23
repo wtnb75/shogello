@@ -27,7 +27,7 @@ AI の名前の後に `:キー=値,...` を付けると、その AI の設定を
 
 | AI | キー |
 |---|---|
-| `alphabeta` | `depth`（読みの深さの上限。既定は時間制限が無ければ 4）、評価の重み `piece`（100）、`king`（150）、`stone`（50）、`mobility`（2） |
+| `alphabeta` | `depth`（読みの深さの上限。既定は時間制限が無ければ 4）、評価の重み `piece`（100）、`king`（150）、`stone`（50）、`mobility`（2）、`guard`（王の隣の 8 マスにある味方の駒の数の差に掛ける重み。0） |
 | `mcts` | `playouts`（500）、`c`（UCB1 の探索定数。√2） |
 
 AI ごとの強さと設定の効果は `docs/strength.md` にまとめている（`task strength` で測り直せる）。
