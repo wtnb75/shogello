@@ -25,7 +25,7 @@ var roundRobin = []string{"alphabeta", "mcts", "greedy", "random"}
 
 // params are the specs that play their agent at its defaults.
 var params = []string{
-	"alphabeta:depth=1", "alphabeta:depth=2", "alphabeta:depth=4",
+	"alphabeta:depth=1", "alphabeta:depth=2", "alphabeta:depth=3",
 	"alphabeta:piece=0", "alphabeta:piece=200",
 	"alphabeta:king=0", "alphabeta:king=300",
 	"alphabeta:stone=0", "alphabeta:stone=100",
