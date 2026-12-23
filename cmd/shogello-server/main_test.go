@@ -137,3 +137,63 @@ func TestSecondSignalExitsAtOnce(t *testing.T) {
 		t.Fatal("killed by the test timeout")
 	}
 }
+
+func TestRejectsUnusableFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"--stones", "-1"},
+		{"--move-limit", "0"},
+		{"--move-limit", "-1"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0],
+				append([]string{"--addr", freeAddr(t), "--data-dir", t.TempDir()}, args...)...)
+			cmd.Env = append(os.Environ(), runMain+"=1")
+			out, err := cmd.CombinedOutput()
+			if ctx.Err() != nil {
+				t.Fatalf("the server started; output: %s", out)
+			}
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) {
+				t.Fatalf("err = %v, want a non-zero exit; output: %s", err, out)
+			}
+			if want := args[0] + " must be"; !strings.Contains(string(out), want) {
+				t.Errorf("output = %s, want it to contain %q", out, want)
+			}
+		})
+	}
+}
+
+func TestZeroStonesStarts(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	addr := freeAddr(t)
+	cmd := exec.CommandContext(ctx, os.Args[0],
+		"--addr", addr, "--data-dir", t.TempDir(), "--stones", "0")
+	cmd.Env = append(os.Environ(), runMain+"=1")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+
+	url := "ws://" + addr + "/ws"
+	ws := queue(ctx, t, url, "alpha")
+	queue(ctx, t, url, "beta")
+	var msg any
+	for range 2 { // welcome, matched
+		_, data, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if msg, err = proto.Decode(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if m, ok := msg.(proto.Matched); !ok || m.Stones != 0 {
+		t.Errorf("got %#v, want matched with 0 stones", msg)
+	}
+}

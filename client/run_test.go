@@ -149,3 +149,42 @@ func TestRunServerErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestRunRejectsUnusableServerValues(t *testing.T) {
+	state := engine.NewGame(10, 1)
+	first, err := state.FormatMove(state.Legal()[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	matched := func(stones, moveLimit int) []any {
+		return []any{expect{proto.Hello{}}, proto.Welcome{}, expect{proto.Queue{}},
+			proto.Matched{Game: "g1", Color: proto.ColorBlack, Stones: stones, MoveLimit: moveLimit, MoveTimeoutMs: 5000}}
+	}
+
+	tests := []struct {
+		name  string
+		steps []any
+		want  string
+	}{
+		{"move limit 0", matched(10, 0), "move limit 0"},
+		{"negative move limit", matched(10, -1), "move limit -1"},
+		{"negative stones", matched(-1, 100), "stones -1"},
+		{
+			// The move reaches the move limit, so the position has no legal move.
+			name:  "turn without legal moves",
+			steps: append(matched(10, 1), proto.Turn{Game: "g1", Moves: []string{first}}),
+			want:  "no legal moves",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			url := scriptedServer(t, tt.steps)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, err := Run(ctx, url, "sdk", NewRandomAgent(1), 1)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tt.want)
+			}
+		})
+	}
+}
