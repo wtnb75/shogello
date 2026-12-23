@@ -8,10 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -20,15 +18,11 @@ import (
 	"shogello/engine"
 	"shogello/kifu"
 	"shogello/opening"
+	"shogello/strength"
 )
 
-// agents are the AIs that --a and --b can select.
-var agents = map[string]func(seed int64) client.Agent{
-	"alphabeta": func(seed int64) client.Agent { return client.NewAlphaBetaAgent(seed) },
-	"greedy":    func(seed int64) client.Agent { return client.NewGreedyAgent(seed) },
-	"mcts":      func(seed int64) client.Agent { return client.NewMCTSAgent(seed) },
-	"random":    func(seed int64) client.Agent { return client.NewRandomAgent(seed) },
-}
+// parseAgent reads the specs of --a and --b.
+var parseAgent = strength.ParseAgent
 
 // sprtFlags make the arena run an SPRT when any of them is given.
 var sprtFlags = map[string]bool{"elo0": true, "elo1": true, "alpha": true, "beta": true, "max-games": true}
@@ -44,7 +38,8 @@ var genFlags = map[string]bool{"gen-openings": true, "openings-count": true, "op
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("shogello-arena", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	available := strings.Join(slices.Sorted(maps.Keys(agents)), ", ")
+	available := strings.Join(strength.AgentNames(), ", ") +
+		", optionally followed by :key=value,... (alphabeta: depth, piece, king, stone, mobility; mcts: playouts, c)"
 	nameA := fs.String("a", "random", "agent A: "+available)
 	nameB := fs.String("b", "random", "agent B: "+available)
 	games := fs.Int("games", 100, "games to play (fixed length; cannot be combined with the SPRT flags)")
@@ -143,9 +138,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printf(stderr, "error: --move-timeout must not be negative\n")
 		return 2
 	}
-	newA, newB := agents[*nameA], agents[*nameB]
-	if newA == nil || newB == nil {
-		printf(stderr, "error: unknown agent (--a %q, --b %q); available: %s\n", *nameA, *nameB, available)
+	newA, errA := parseAgent(*nameA)
+	newB, errB := parseAgent(*nameB)
+	if err := errors.Join(errA, errB); err != nil {
+		printf(stderr, "error: %v\n", err)
 		return 2
 	}
 	a, b := newA(*seed), newB(*seed+1)

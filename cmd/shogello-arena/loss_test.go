@@ -28,9 +28,8 @@ func (illegalAgent) Choose(context.Context, *engine.State, []engine.Move) (engin
 }
 
 func TestRunReportsLossReasons(t *testing.T) {
-	agents["timeout"] = func(int64) client.Agent { return timeoutAgent{} }
-	agents["illegal"] = func(int64) client.Agent { return illegalAgent{} }
-	t.Cleanup(func() { delete(agents, "timeout"); delete(agents, "illegal") })
+	addAgent(t, "timeout", func(int64) client.Agent { return timeoutAgent{} })
+	addAgent(t, "illegal", func(int64) client.Agent { return illegalAgent{} })
 
 	openings := filepath.Join(t.TempDir(), "openings.txt")
 	if err := os.WriteFile(openings, []byte("７六歩(77)\n"), 0o600); err != nil {

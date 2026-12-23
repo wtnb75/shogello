@@ -114,10 +114,9 @@ func TestRunFailsWhenKifuCannotBeWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	broken := filepath.Join(t.TempDir(), "kifu")
-	agents["breaking"] = func(seed int64) client.Agent {
+	addAgent(t, "breaking", func(seed int64) client.Agent {
 		return breakingAgent{client.NewRandomAgent(seed), broken}
-	}
-	t.Cleanup(func() { delete(agents, "breaking") })
+	})
 
 	for _, args := range [][]string{
 		// The directory cannot be created.
