@@ -37,13 +37,21 @@ func main() {
 	// including a request body that never arrives. An upgrade clears it.
 	hs := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadTimeout: *helloTimeout}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	// The first signal stops new games and lets the running ones finish; the
+	// second one exits at once.
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	go func() {
-		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = hs.Shutdown(shutdownCtx)
+		<-signals
+		srv.Stop() // before hs.Shutdown ends ListenAndServe and srv.Wait is called
+		go func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = hs.Shutdown(shutdownCtx)
+		}()
+		<-signals
+		slog.Warn("second signal: exiting without waiting for running games")
+		os.Exit(1)
 	}()
 
 	slog.Info("listening", "addr", *addr, "data-dir", *dataDir)
@@ -51,6 +59,6 @@ func main() {
 		slog.Error("server failed", "err", err)
 		os.Exit(1)
 	}
-	slog.Info("waiting for running games")
+	slog.Info("waiting for running games; a second signal exits at once and loses them")
 	srv.Wait()
 }
