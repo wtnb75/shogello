@@ -156,6 +156,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printf(stderr, "error: --games cannot be used with the SPRT flags; use --max-games\n")
 		return 2
 	}
+	if useSPRT {
+		if err := sprt.Validate(); err != nil {
+			printf(stderr, "error: %v\n", err)
+			return 2
+		}
+	} else if !given["openings"] && *games < 1 {
+		printf(stderr, "error: --games must be positive\n")
+		fs.Usage()
+		return 2
+	}
 	if *moveTimeout < 0 {
 		printf(stderr, "error: --move-timeout must not be negative\n")
 		return 2
