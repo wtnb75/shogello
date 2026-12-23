@@ -6,3 +6,5 @@ tools/ludii/*.class
 .solo/cache/
 .flow/
 strength-out/
+ludii_preferences.json
+ludii.trl
