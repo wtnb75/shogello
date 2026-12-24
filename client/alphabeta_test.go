@@ -323,20 +323,97 @@ func plainValue(a *AlphaBetaAgent, s *engine.State, depth, dist int) int {
 	return best
 }
 
-func TestAlphaBetaMatchesPlainSearch(t *testing.T) {
-	a := NewAlphaBetaAgent(1)
-	// A short move limit reaches the end of the game inside the search.
+// valuePositions are positions without a winning move. A short move limit
+// reaches the end of the game inside the search.
+func valuePositions() []*engine.State {
 	var all []*engine.State
 	for _, limit := range []int{7, engine.DefaultMoveLimit} {
 		p := positions(4, limit)
 		for i := 0; i < len(p); i += len(p)/8 + 1 {
-			all = append(all, p[i])
+			if p[i].WinningMoves() == nil {
+				all = append(all, p[i])
+			}
 		}
 	}
-	for _, s := range all {
-		if s.WinningMoves() != nil {
+	return all
+}
+
+// searchAll searches valuePositions to depth with the features f, and returns
+// the moves, their values and the number of nodes of all the searches.
+func searchAll(f SearchFeatures, depth int) (moves []engine.Move, values []int, nodes int) {
+	for _, s := range valuePositions() {
+		a := NewAlphaBetaAgent(1)
+		a.MaxDepth, a.Features = depth, f
+		c := &countingContext{Context: context.Background(), limit: 1 << 30}
+		m, v := a.search(c, s, s.Legal())
+		moves, values = append(moves, m), append(values, v)
+		nodes += c.calls
+	}
+	return moves, values, nodes
+}
+
+func TestAlphaBetaKillerKeepsTheValue(t *testing.T) {
+	wantMoves, want, plain := searchAll(SearchFeatures{}, 3)
+	gotMoves, got, ordered := searchAll(SearchFeatures{Killer: true}, 3)
+	if !slices.Equal(gotMoves, wantMoves) {
+		t.Errorf("moves %v, want %v", gotMoves, wantMoves)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("values %v, want %v", got, want)
+	}
+	if ordered >= plain {
+		t.Errorf("%d nodes, want fewer than %d", ordered, plain)
+	}
+}
+
+// A move that cut off is searched right after the captures, stone drops too
+// (their From is NoSquare).
+func TestAlphaBetaKillersComeAfterCaptures(t *testing.T) {
+	var tried int
+	for _, s := range positions(10, engine.DefaultMoveLimit) {
+		ab := &alphaBeta{state: s, root: s.Ply(), features: SearchFeatures{Killer: true}}
+		moves := s.Legal()
+		ab.order(moves)
+		captures := 0
+		for captures < len(moves) && s.At(moves[captures].To).Kind != engine.NoPiece {
+			captures++
+		}
+		drop := slices.IndexFunc(moves, engine.Move.IsDrop)
+		if drop < 0 || captures == 0 || captures == len(moves)-1 {
 			continue
 		}
+		tried++
+		// The last of the other moves and a drop cut off; the drop did so last.
+		last, dropped := moves[len(moves)-1], moves[drop]
+		ab.cutoff(last, 2)
+		ab.cutoff(dropped, 2)
+		want := slices.Clone(moves[:captures])
+		ab.order(moves)
+		if !slices.Equal(moves[:captures], want) {
+			t.Fatalf("%q: captures %v, want %v", s.Position(), moves[:captures], want)
+		}
+		if moves[captures] != dropped {
+			t.Fatalf("%q: after the captures %v, want the killer %v", s.Position(), moves[captures], dropped)
+		}
+		if last != dropped && moves[captures+1] != last {
+			t.Fatalf("%q: then %v, want the older killer %v", s.Position(), moves[captures+1], last)
+		}
+	}
+	if tried == 0 {
+		t.Error("no position with captures and drops")
+	}
+}
+
+func TestAlphaBetaWithALargeMoveLimit(t *testing.T) {
+	s := engine.NewGame(engine.DefaultStones, 1_000_000_000)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	mustChoose(t, ctx, NewAlphaBetaAgent(1), s)
+}
+
+func TestAlphaBetaMatchesPlainSearch(t *testing.T) {
+	a := NewAlphaBetaAgent(1)
+	for _, s := range valuePositions() {
 		depth := min(2, s.MoveLimit()-s.Ply())
 		a.MaxDepth = depth
 		m, value := a.search(context.Background(), s.Clone(), s.Legal())
