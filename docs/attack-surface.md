@@ -8,7 +8,7 @@
 - **クライアント**（`client.Run`、`shogello-random`）: 接続先のサーバが送るメッセージ（持ち石、手数上限、制限時間、相手の名前、指し手の列、合法手の一覧、棋譜のパス）。
 - **読み込むファイル**: 棋譜（`shogello replay`、`shogello-arena --analyze`/`--verify`、`shogello-book`、`shogello-tsume`）、詰み問題の JSON Lines（`shogello tsume`）、定石の JSON（`book`）、序盤集（`--openings`）、`results.jsonl`（`shogello-stats`）、`record.json` と `docs/strength.md`（`tools/strength`）。他人から受け取ったファイルもありうる。
 - **コマンドの引数**: 利用者自身が指定する。
-- **外部コマンド**: `tools/strength` が `git` と `sysctl` を固定の引数で実行する。
+- **外部コマンド**: `tools/strength` が `git` と `sysctl` を固定の引数で実行する。`tools/versus` は利用者が指定した版に `git` を実行し、`go build` して、その版のコードを利用者の権限で実行する（信頼できない版は指定しない）。
 - **CI**（`.github/workflows/ci.yml`）: push と pull request。
 
 ## 信頼境界
