@@ -42,11 +42,13 @@ const (
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	code := run(ctx, ".", os.Args[1:], os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
 }
+
+var errNoStrength = errors.New("has no strength package (it is too old to be compared)")
 
 // run is the command on the repository that dir is in; it returns the exit code.
 func run(ctx context.Context, dir string, args []string, stdout, stderr io.Writer) int {
@@ -114,7 +116,16 @@ func run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 
 	program, err := build(ctx, root, tmp, commit)
 	if err != nil {
-		printf(stderr, "error: version %s cannot be built into the program with the current code: %v\n", version, err)
+		switch currentErr := goBuild(ctx, root, tmp, "", filepath.Join(tmp, "current")); {
+		case ctx.Err() != nil:
+			printf(stderr, "error: interrupted\n")
+		case currentErr != nil:
+			printf(stderr, "error: the current code cannot be built: %v\n", currentErr)
+		case errors.Is(err, errNoStrength):
+			printf(stderr, "error: version %s %v\n", version, err)
+		default:
+			printf(stderr, "error: version %s cannot be built into the program with the current code: %v\n", version, err)
+		}
 		return 1
 	}
 	printf(stdout, "current: the working tree, old: %s (%.12s), agent: %s, seed: %d\n", version, commit, agent, *seed)
@@ -122,6 +133,10 @@ func run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 		"-games", strconv.Itoa(*games), "-seed", strconv.FormatInt(*seed, 10))
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			printf(stderr, "error: interrupted\n")
+			return 1
+		}
 		if _, exited := errors.AsType[*exec.ExitError](err); !exited {
 			printf(stderr, "error: %v\n", err)
 		}
@@ -172,6 +187,14 @@ func build(ctx context.Context, root, tmp, commit string) (string, error) {
 	if err := extract(ctx, root, commit, add); err != nil {
 		return "", err
 	}
+	strengthDir := filepath.Join(root, oldDir, "strength") + string(filepath.Separator)
+	hasStrength := false
+	for name := range overlay {
+		hasStrength = hasStrength || strings.HasPrefix(name, strengthDir)
+	}
+	if !hasStrength {
+		return "", errNoStrength
+	}
 	// The side package uses the old version, but the same match package.
 	err := rewritten(sideFile, oldSideDir+"/side.go", func(_, p string) string {
 		if strings.HasPrefix(p, module+"/tools/") {
@@ -201,15 +224,30 @@ func build(ctx context.Context, root, tmp, commit string) (string, error) {
 		return "", err
 	}
 	program := filepath.Join(tmp, "driver")
+	if err := goBuild(ctx, root, tmp, overlayFile, program); err != nil {
+		return "", err
+	}
+	return program, nil
+}
+
+// goBuild builds the driver as program, with the overlay file if one is given.
+// The work directory of go build is under tmp too, so that it is removed even
+// when the build is killed.
+func goBuild(ctx context.Context, root, tmp, overlayFile, program string) error {
+	work := filepath.Join(tmp, "work")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return err
+	}
 	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-buildvcs=false",
 		"-overlay", overlayFile, "-o", program, "./"+path.Dir(driverFile))
 	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "GOTMPDIR="+work)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("go build: %w\n%s", err, out.String())
+		return fmt.Errorf("go build: %w\n%s", err, out.String())
 	}
-	return program, nil
+	return nil
 }
 
 // extract adds the Go files of commit, apart from tests, under oldDir.

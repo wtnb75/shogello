@@ -9,7 +9,34 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
+
+// clearGitEnv removes the variables that tell git which repository to use.
+func clearGitEnv() {
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") {
+			_ = os.Unsetenv(name)
+		}
+	}
+}
+
+// A git hook sets GIT_DIR and others, with which the git commands of the tests
+// would work on the real repository instead of the temporary one.
+func TestMain(m *testing.M) {
+	clearGitEnv()
+	os.Exit(m.Run())
+}
+
+func TestGitEnvIsIgnored(t *testing.T) {
+	decoy := filepath.Join(t.TempDir(), "decoy")
+	t.Setenv("GIT_DIR", decoy)
+	clearGitEnv()
+	fixture(t)
+	if _, err := os.Stat(decoy); err == nil {
+		t.Errorf("the fixture used GIT_DIR")
+	}
+}
 
 // git runs git in dir and returns its output.
 func git(t *testing.T, dir string, args ...string) string {
@@ -159,6 +186,64 @@ func TestEachSideRunsItsOwnCode(t *testing.T) {
 	}
 	if got := score(t, out); got > 25 {
 		t.Errorf("as the weak current version the score is %.1f%%", got)
+	}
+}
+
+func TestBrokenCurrentCodeIsNotBlamedOnTheVersion(t *testing.T) {
+	dir := fixture(t)
+	patch(t, dir, "client/greedy.go", "func (a *GreedyAgent) Choose(", "func (a *GreedyAgent) Choose(broken ")
+	code, _, stderr := versus(t, dir, "HEAD", "greedy")
+	if code == 0 || !strings.Contains(stderr, "the current code cannot be built") || strings.Contains(stderr, "version HEAD") {
+		t.Errorf("exit %d: %s", code, stderr)
+	}
+}
+
+func TestVersionWithoutStrength(t *testing.T) {
+	dir := fixture(t)
+	away := filepath.Join(t.TempDir(), "strength")
+	if err := os.Rename(filepath.Join(dir, "strength"), away); err != nil {
+		t.Fatal(err)
+	}
+	commit(t, dir, "no strength")
+	git(t, dir, "tag", "old")
+	if err := os.Rename(away, filepath.Join(dir, "strength")); err != nil {
+		t.Fatal(err)
+	}
+	commit(t, dir, "with strength")
+	code, _, stderr := versus(t, dir, "old", "greedy")
+	if code == 0 || !strings.Contains(stderr, "version old has no strength package") {
+		t.Errorf("exit %d: %s", code, stderr)
+	}
+}
+
+func TestInterruptedBuildLeavesNothing(t *testing.T) {
+	dir := fixture(t)
+	// An empty cache makes the build long enough to be interrupted.
+	t.Setenv("GOCACHE", t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	go func() {
+		for ctx.Err() == nil {
+			if m, _ := filepath.Glob(filepath.Join(tmp, "shogello-versus-*", "overlay.json")); len(m) > 0 {
+				time.Sleep(time.Second)
+				cancel()
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	var out, errOut strings.Builder
+	code := run(ctx, dir, []string{"HEAD", "greedy"}, &out, &errOut)
+	if code == 0 || !strings.Contains(errOut.String(), "interrupted") {
+		t.Errorf("exit %d: %s", code, errOut.String())
+	}
+	left, err := os.ReadDir(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range left {
+		t.Errorf("left in the temporary directory: %s", e.Name())
 	}
 }
 
