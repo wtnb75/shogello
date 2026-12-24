@@ -13,6 +13,8 @@
 ## Global Constraints
 
 - 段階ごとに 1 つのバックログ項目（S-052〜S-056、`docs/backlog/` の既存の形式）、1 つの PR。前の段階が main に入ってから次に進む。マージは依頼者が行う。
+- 1 回の実行は 1 タスクの PR を作るところで止まる。次のタスクは、マージの後に main から始める。
+- Task 1 は、深さ 5 と深さ 4 の対局の結果を確かめてから始める。深さ 5 がはっきり勝ち越さなければ、始めずに、評価関数を先にするかを依頼者に相談する。
 - 評価関数、既定の深さ（`DefaultSearchDepth` = 4）、`Apply` / `Undo` は変えない。
 - 段階 1 の後は、時間制限が無ければ同じ seed は段階 1 の前と同じ手を指す。
 - 段階 2〜4 は、探索の値が、その機能を無効にした場合と一致する。
@@ -110,14 +112,17 @@ Expected: `nodes/op` は Step 1 と同じ、`ns/op` は小さくなる。速く�
 - Consumes: `FlipCount`
 - Produces: `type SearchFeatures struct{ Killer bool }`、`var DefaultSearchFeatures = SearchFeatures{Killer: true}`、`AlphaBetaAgent.Features SearchFeatures`（`NewAlphaBetaAgent` が既定値を入れる）
 - Produces: `strength/spec.go` の `boolKey(set func(client.Agent, bool))`（値は `0` か `1` だけ）とキー `killer`
-- Produces: テストの補助 `valuePositions() []*engine.State`（`TestAlphaBetaMatchesPlainSearch` の局面の作り方を切り出す。手数上限 7 と既定の両方、`WinningMoves() == nil` のみ）と `searchAll(f SearchFeatures, depth int) (values []int, nodes int)`
+- Produces: テストの補助 `valuePositions() []*engine.State`（`TestAlphaBetaMatchesPlainSearch` の局面の作り方を切り出す。手数上限 7 と既定の両方、`WinningMoves() == nil` のみ）と `searchAll(f SearchFeatures, depth int) (moves []engine.Move, values []int, nodes int)`（seed は固定）。段階 2〜4 の「値を保つ」テストは、値だけでなく手も一致することを確かめる
 
 - [ ] **Step 1: 失敗するテストを書く**
 
 ```go
 func TestAlphaBetaKillerKeepsTheValue(t *testing.T) {
-	want, plain := searchAll(SearchFeatures{}, 3)
-	got, ordered := searchAll(SearchFeatures{Killer: true}, 3)
+	wantMoves, want, plain := searchAll(SearchFeatures{}, 3)
+	gotMoves, got, ordered := searchAll(SearchFeatures{Killer: true}, 3)
+	if !slices.Equal(gotMoves, wantMoves) {
+		t.Errorf("moves %v, want %v", gotMoves, wantMoves)
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("values %v, want %v", got, want)
 	}
@@ -143,7 +148,7 @@ Expected: FAIL（`SearchFeatures` が未定義）
 Run: `task test`
 Expected: PASS
 Run: `go test ./client -run '^$' -bench AlphaBetaSearch -benchtime 1x -count 3`
-Expected: `nodes/op` と `ns/op` が Task 1 の後より小さい。
+Expected: `nodes/op` と `ns/op` が Task 1 の後より小さい。`nodes/op`（毎回同じ値）が減らなければ、取らない手の順を「寝返りの枚数の順位が先、同じなら history」に替えて測り直す。
 
 - [ ] **Step 4: 強さを測り（`<key>` = `killer`）、README を直してコミットする**
 
@@ -162,20 +167,19 @@ Expected: `nodes/op` と `ns/op` が Task 1 の後より小さい。
 - Consumes: `SearchFeatures`、`boolKey`、`searchAll`
 - Produces: `func (s *State) Hash() uint64` — `Key()` と同じ情報（盤面・手番・両者の持ち石）。固定の seed の乱数表で、毎回計算する。持ち石の数は表を引かず、数を混ぜる関数で扱う。
 - Produces: `SearchFeatures.TT bool`（既定 `true`）、キー `tt`
-- Produces: `client/table.go` の `table`。記録は `hash`、`ply`、`depth`、値、境界の種類（exact / lower / upper）、最善手。`toStored(v, dist int) int` と `fromStored(v, dist int) int`
+- Produces: `client/table.go` の `table`。記録は `hash`、`ply`、`depth`、値、境界の種類（exact / lower / upper）、最善手。表は 1 回の探索ごとで、キーに `ply` が入るので、同じ記録のルートからの距離は常に同じ。値はそのまま記録する
 
 - [ ] **Step 1: 失敗するテストを書く**
 
 - `TestHashFollowsKey`: 多数のランダム対局の局面で、`Key()` が同じなら `Hash()` も同じ、`Key()` が違えば `Hash()` も違う。`Apply` して `Undo` すると元の値に戻る。
 - `TestHashWithManyStones`: `engine.NewGame(1000, 100)` で panic せず、持ち石 999 と 1000 で値が違う。
-- `TestTableScoresAreRelativeToTheNode`: `fromStored(toStored(winScore-7, 3), 5) == winScore-9`、負けは符号を反転した同じ関係、評価値 `123` は変わらない。
 - `TestAlphaBetaTTKeepsTheValue`: Task 2 の形で、`{Killer: true}` と `{Killer: true, TT: true}` を深さ 3 と 4 で比べる。値が一致し、節点数が減る。
 - `TestAlphaBetaTTInterrupted`: `TestAlphaBetaInterruptedInsideADepth` が `TT: true` で通ることを確かめる（既定が `true` なら、そのテスト自体で足りる。打ち切り後に表へ記録していないことを、`table` の中身を調べるテストで直接確かめる）。
 - `TestAlphaBetaConcurrentChoose`: 1 つの agent を 4 つの goroutine から、別々の局面の `Clone` に対して呼ぶ（`-race` で確かめる）。
 - `TestAlphaBetaTinyDeadline`: 1ms の `ctx` で合法手を返し、1 秒以内に終わる。
 - `strength/spec_test.go`: `tt=0` / `tt=1`。
 
-Run: `go test ./engine ./client ./strength -run 'Hash|Table|TT|Concurrent|TinyDeadline|ParseAgent'`
+Run: `go test ./engine ./client ./strength -run 'Hash|TT|Concurrent|TinyDeadline|ParseAgent'`
 Expected: FAIL（`Hash` が未定義）
 
 - [ ] **Step 2: 実装する**
@@ -257,11 +261,11 @@ Expected: FAIL（`LMR` が未定義）
 Run: `task test`
 Expected: PASS
 Run: `go test ./client -run '^$' -bench AlphaBetaSearch -benchtime 1x -count 3`
-続けて「強さの測り方」を `<key>` = `lmr` で実行する。
+続けて「強さの測り方」を `<key>` = `lmr` で実行する。さらに、同じ序盤集で `--move-timeout` を付けずに打つ（深さ 4 固定。`shogello play` や `task versus` と同じ条件）。
 
 - [ ] **Step 4: 採用を決める**
 
-`lmr=1` の勝率の 95% 信頼区間の下限が 50% を超えた場合だけ、`DefaultSearchFeatures.LMR` を `true` にする。超えなければ `false` のままにし、結果を `S-056.md` に書く。
+`lmr=1` の勝率の 95% 信頼区間の下限が 50% を超えた場合だけ、`DefaultSearchFeatures.LMR` を `true` にする。超えなければ `false` のままにし、結果を `S-056.md` に書く。採用する場合で、時間制限の無い対局の区間の上限が 50% 未満なら、`ctx` に期限があるときだけ LMR を使う（`search` で `ctx.Deadline()` を見る。深さ固定のテストは、遠い期限の `ctx` を使うように直す）。
 
 - [ ] **Step 5: 全体を比べる**
 
