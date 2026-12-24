@@ -31,7 +31,7 @@ func BenchmarkAlphaBetaSearch(b *testing.B) {
 				for _, s := range all {
 					a := NewAlphaBetaAgent(1)
 					a.MaxDepth = depth
-					c := &countingContext{Context: context.Background(), limit: 1 << 62}
+					c := &countingContext{Context: context.Background(), limit: 1 << 30}
 					a.search(c, s, s.Legal())
 					nodes += c.calls
 				}
