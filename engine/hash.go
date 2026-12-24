@@ -28,7 +28,8 @@ func mix(x uint64) uint64 {
 // played. Different positions can have the same hash, which is very unlikely.
 func (s *State) Hash() uint64 {
 	// The stones are not looked up in a table, as a game can have any number.
-	h := mix(uint64(s.stones[Black])<<1) ^ mix(uint64(s.stones[White])<<1|1)
+	// The top bit keeps the inputs apart from those of the tables.
+	h := mix(1<<63|uint64(s.stones[Black])<<1) ^ mix(1<<63|uint64(s.stones[White])<<1|1)
 	if s.turn == White {
 		h ^= zobristWhite
 	}

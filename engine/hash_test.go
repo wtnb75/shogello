@@ -32,6 +32,22 @@ func TestHashFollowsKey(t *testing.T) {
 	}
 }
 
+// The numbers for the stones in hand are not those of pieces on squares: these
+// two positions would have the same hash if they were.
+func TestHashStonesDoNotCancelPieces(t *testing.T) {
+	var hashes []uint64
+	for _, position := range []string{"g3k4/9/9/9/9/9/9/9/4K4 b 4 0 0 100", "s3k4/9/9/9/9/9/9/9/4K4 b 5 0 0 100"} {
+		s, err := ParsePosition(position)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hashes = append(hashes, s.Hash())
+	}
+	if hashes[0] == hashes[1] {
+		t.Errorf("both positions have the hash %x", hashes[0])
+	}
+}
+
 // The side to move and each stone in hand count, however many there are.
 func TestHashWithManyStones(t *testing.T) {
 	seen := map[uint64]bool{}

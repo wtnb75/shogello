@@ -377,8 +377,8 @@ func TestAlphaBetaTTKeepsTheValue(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("depth %d: values %v, want %v", depth, got, want)
 		}
-		// Values are reused only from depth 4 on: below, no position of the
-		// same remaining depth is reached by two move orders.
+		// Few positions of the same remaining depth are reached by two move
+		// orders below depth 4, so a saving is only expected from there on.
 		if depth == 4 && stored >= plain {
 			t.Errorf("depth %d: %d nodes, want fewer than %d", depth, stored, plain)
 		}
