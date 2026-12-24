@@ -5,6 +5,7 @@ import (
 	"math/rand"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -363,6 +364,107 @@ func TestAlphaBetaKillerKeepsTheValue(t *testing.T) {
 	}
 	if ordered >= plain {
 		t.Errorf("%d nodes, want fewer than %d", ordered, plain)
+	}
+}
+
+func TestAlphaBetaTTKeepsTheValue(t *testing.T) {
+	for _, depth := range []int{3, 4} {
+		wantMoves, want, plain := searchAll(SearchFeatures{Killer: true}, depth)
+		gotMoves, got, stored := searchAll(SearchFeatures{Killer: true, TT: true}, depth)
+		if !slices.Equal(gotMoves, wantMoves) {
+			t.Errorf("depth %d: moves %v, want %v", depth, gotMoves, wantMoves)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("depth %d: values %v, want %v", depth, got, want)
+		}
+		// Few positions of the same remaining depth are reached by two move
+		// orders below depth 4, so a saving is only expected from there on.
+		if depth == 4 && stored >= plain {
+			t.Errorf("depth %d: %d nodes, want fewer than %d", depth, stored, plain)
+		}
+	}
+}
+
+// An interrupted search leaves nothing wrong in the table: a search that goes on
+// with the same table finds the right value.
+func TestAlphaBetaTTInterrupted(t *testing.T) {
+	a := NewAlphaBetaAgent(1)
+	var interrupted int
+	for _, s := range valuePositions() {
+		if s.MoveLimit()-s.Ply() < 3 {
+			continue
+		}
+		want := plainValue(a, s.Clone(), 3, 0)
+		for _, limit := range []int{2, 10, 100, 1000} {
+			ab := &alphaBeta{
+				ctx:     &countingContext{Context: context.Background(), limit: limit},
+				state:   s.Clone(),
+				weights: a.Weights,
+				root:    s.Ply(),
+
+				features: SearchFeatures{TT: true},
+			}
+			ab.negamax(3, -winScore-1, winScore+1)
+			if !ab.aborted {
+				continue
+			}
+			interrupted++
+			ab.ctx, ab.aborted = context.Background(), false
+			if got := ab.negamax(3, -winScore-1, winScore+1); got != want {
+				t.Errorf("ply %d, limit %d: value %d, want %d", s.Ply(), limit, got, want)
+			}
+		}
+	}
+	if interrupted == 0 {
+		t.Error("no search was interrupted")
+	}
+}
+
+// The values of one search depend on the weights of its agent, so none of them
+// may reach a later search.
+func TestAlphaBetaTTStartsEachSearchEmpty(t *testing.T) {
+	first, second := NewAlphaBetaAgent(1), NewAlphaBetaAgent(1)
+	first.MaxDepth, second.MaxDepth = 3, 3
+	second.Weights = EvalWeights{Piece: 7}
+	for _, s := range valuePositions() {
+		if s.MoveLimit()-s.Ply() < 3 {
+			continue
+		}
+		first.search(context.Background(), s.Clone(), s.Legal())
+		_, got := second.search(context.Background(), s.Clone(), s.Legal())
+		if want := plainValue(second, s.Clone(), 3, 0); got != want {
+			t.Errorf("ply %d: value %d, want %d", s.Ply(), got, want)
+		}
+	}
+}
+
+// Each search has its own tables (run with -race).
+func TestAlphaBetaConcurrentChoose(t *testing.T) {
+	a := NewAlphaBetaAgent(1)
+	a.MaxDepth = 3
+	all := valuePositions()
+	var wg sync.WaitGroup
+	for i := range 4 {
+		s := all[i].Clone()
+		wg.Go(func() {
+			legal := s.Legal()
+			m, err := a.Choose(context.Background(), s, slices.Clone(legal))
+			if err != nil || !slices.Contains(legal, m) {
+				t.Errorf("move %+v, error %v", m, err)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func TestAlphaBetaTinyDeadline(t *testing.T) {
+	s := engine.NewGame(engine.DefaultStones, engine.DefaultMoveLimit)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	mustChoose(t, ctx, NewAlphaBetaAgent(1), s)
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("took %v", took)
 	}
 }
 

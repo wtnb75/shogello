@@ -50,10 +50,14 @@ type SearchFeatures struct {
 	// Killer searches first, after the captures, the moves that have cut off
 	// the search elsewhere.
 	Killer bool
+	// TT remembers the positions that were searched, to use their values
+	// when another move order reaches them and to search their best move
+	// first.
+	TT bool
 }
 
 // DefaultSearchFeatures are the features of NewAlphaBetaAgent.
-var DefaultSearchFeatures = SearchFeatures{Killer: true}
+var DefaultSearchFeatures = SearchFeatures{Killer: true, TT: true}
 
 // NewAlphaBetaAgent returns an AlphaBetaAgent with the default weights and
 // features and a fixed seed (without a time limit, the same seed plays the same
@@ -92,6 +96,7 @@ func (a *AlphaBetaAgent) search(ctx context.Context, state *engine.State, legal 
 	}
 
 	s := &alphaBeta{ctx: ctx, state: state, weights: a.Weights, features: a.Features, root: state.Ply()}
+	defer s.release()
 	s.order(moves)
 	maxDepth := a.MaxDepth
 	if maxDepth <= 0 {
@@ -147,6 +152,7 @@ type alphaBeta struct {
 	// root, the newer one first. It grows with the depth that is reached.
 	killers [][2]engine.Move
 	history *historyTable // nil until a move cuts off
+	table   *table        // nil until a position is stored
 }
 
 // negamax returns the value of the position for the player to move, searched
@@ -169,9 +175,25 @@ func (s *alphaBeta) negamax(depth, alpha, beta int) int {
 		return s.weights.evaluate(s.state)
 	}
 
+	var hash uint64
+	var known entry
+	var found bool
+	if s.features.TT {
+		hash = s.state.Hash()
+		if s.table != nil {
+			known, found = s.table.lookup(hash, s.state.Ply())
+		}
+		if found && known.settles(depth, alpha, beta) {
+			return known.value
+		}
+	}
+
 	moves := s.state.Legal()
 	s.order(moves)
-	best := -winScore - 1
+	if found {
+		toFront(moves, known.move)
+	}
+	best, bestMove, lowest := -winScore-1, moves[0], alpha
 	for _, m := range moves {
 		mustPlay(s.state, m)
 		v := -s.negamax(depth-1, -beta, -alpha)
@@ -179,14 +201,38 @@ func (s *alphaBeta) negamax(depth, alpha, beta int) int {
 		if s.aborted {
 			return 0
 		}
-		best = max(best, v)
+		if v > best {
+			best, bestMove = v, m
+		}
 		alpha = max(alpha, v)
 		if alpha >= beta {
 			s.cutoff(m, depth)
 			break
 		}
 	}
+	if s.features.TT {
+		e := entry{hash: hash, value: best, ply: s.state.Ply(), depth: depth, move: bestMove}
+		switch {
+		case best >= beta:
+			e.bound = lowerBound
+		case best <= lowest:
+			e.bound = upperBound
+		}
+		if s.table == nil {
+			s.table = newTable()
+		}
+		s.table.store(e)
+	}
 	return best
+}
+
+// toFront moves m, if it is one of moves, to the start and keeps the order of
+// the others.
+func toFront(moves []engine.Move, m engine.Move) {
+	if i := slices.Index(moves, m); i > 0 {
+		copy(moves[1:i+1], moves[:i])
+		moves[0] = m
+	}
 }
 
 // cutoff remembers that m, a move of the current position searched depth moves
