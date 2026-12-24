@@ -207,6 +207,7 @@ sum, err := client.MatchOpenings(a, b, openings, client.Options{})
 `client.NewAlphaBetaAgent(seed)` は反復深化のアルファベータ探索の AI。`ctx` の期限まで 1 手ずつ深く読み、期限が来たらそれまでの最善手を返す（勝ち負けを読み切った場合は、期限を待たずに返す）。王を取る・寝返らせる手はどの深さでも即勝ちとして扱う。静止探索と置換表は無い。
 
 - 深さの上限は `MaxDepth` フィールドで指定する。0 以下（既定）の場合、`ctx` に期限があれば期限か手数上限まで読み、期限が無ければ `client.DefaultSearchDepth`（4）手まで読む。
+- 探索の改良は `Features` フィールド（`client.SearchFeatures`。既定は `client.DefaultSearchFeatures`）で切り替える。`Killer` は、ほかの局面で枝刈りを起こした手を、取る手の次に読む。同じ深さまで読めば、手とその価値は変わらない。
 - 評価値の重みは `Weights` フィールド（`client.EvalWeights`）: 盤上の駒数差（石を含む。`Piece` = 100）、次の 1 手で自分の王が取られる・反転される危険の減点（`KingDanger` = 150）、持ち石の数の差（`Stone` = 50）、盤上の駒の移動先の数の差（`Mobility` = 2）。
 - 手は、駒を取る手、ほかの局面で枝刈りを起こした手（killer と history）、駒数差が増える（反転が多い）手の順に読み、前の深さの最善手を最初に読む。価値が同じで読む順にも差がない手は、乱数で選ぶ。持ち時間が無ければ、同じ seed なら同じように指す。
 
