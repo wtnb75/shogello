@@ -266,6 +266,41 @@ func TestEvaluateKingGuards(t *testing.T) {
 	}
 }
 
+// orderByApplying is the move order defined by playing each move: those that
+// take a piece first, then by the piece difference after the move.
+func orderByApplying(t *testing.T, s *engine.State, moves []engine.Move) {
+	t.Helper()
+	me := s.Turn()
+	rank := make(map[engine.Move]int, len(moves))
+	for _, m := range moves {
+		r := 0
+		if s.At(m.To).Kind != engine.NoPiece {
+			r = 4 * engine.NumSq
+		}
+		mustApply(t, s, m)
+		rank[m] = r + pieceDiff(s, me)
+		s.Undo()
+	}
+	slices.SortStableFunc(moves, func(a, b engine.Move) int { return rank[b] - rank[a] })
+}
+
+// order must keep the order of orderByApplying, so that the same seed plays the
+// same moves.
+func TestAlphaBetaOrderMatchesApplying(t *testing.T) {
+	// Equal moves keep their input order, and the root passes shuffled moves.
+	rng := rand.New(rand.NewSource(1))
+	for _, s := range positions(10, engine.DefaultMoveLimit) {
+		got := s.Legal()
+		rng.Shuffle(len(got), func(i, j int) { got[i], got[j] = got[j], got[i] })
+		want := slices.Clone(got)
+		(&alphaBeta{state: s}).order(got)
+		orderByApplying(t, s, want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("%q: order %v, want %v", s.Position(), got, want)
+		}
+	}
+}
+
 // plainValue is the value of s by negamax without pruning or move ordering.
 func plainValue(a *AlphaBetaAgent, s *engine.State, depth, dist int) int {
 	if s.Result() != engine.Ongoing {
