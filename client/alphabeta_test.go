@@ -385,6 +385,19 @@ func TestAlphaBetaTTKeepsTheValue(t *testing.T) {
 	}
 }
 
+func TestAlphaBetaPVSKeepsTheValue(t *testing.T) {
+	for _, depth := range []int{3, 4} {
+		wantMoves, want, _ := searchAll(SearchFeatures{Killer: true, TT: true}, depth)
+		gotMoves, got, _ := searchAll(SearchFeatures{Killer: true, TT: true, PVS: true}, depth)
+		if !slices.Equal(gotMoves, wantMoves) {
+			t.Errorf("depth %d: moves %v, want %v", depth, gotMoves, wantMoves)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("depth %d: values %v, want %v", depth, got, want)
+		}
+	}
+}
+
 // An interrupted search leaves nothing wrong in the table: a search that goes on
 // with the same table finds the right value.
 func TestAlphaBetaTTInterrupted(t *testing.T) {

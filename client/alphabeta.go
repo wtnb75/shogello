@@ -54,10 +54,13 @@ type SearchFeatures struct {
 	// when another move order reaches them and to search their best move
 	// first.
 	TT bool
+	// PVS only asks whether a move after the first one is better than the
+	// best so far, and searches it again for its value if it is.
+	PVS bool
 }
 
 // DefaultSearchFeatures are the features of NewAlphaBetaAgent.
-var DefaultSearchFeatures = SearchFeatures{Killer: true, TT: true}
+var DefaultSearchFeatures = SearchFeatures{Killer: true, TT: true, PVS: true}
 
 // NewAlphaBetaAgent returns an AlphaBetaAgent with the default weights and
 // features and a fixed seed (without a time limit, the same seed plays the same
@@ -112,7 +115,7 @@ func (a *AlphaBetaAgent) search(ctx context.Context, state *engine.State, legal 
 		alpha, found := -winScore-1, -1
 		for i, m := range moves {
 			mustPlay(s.state, m)
-			v := -s.negamax(depth-1, -winScore-1, -alpha)
+			v := s.after(depth, alpha, winScore+1, i == 0)
 			state.Undo()
 			if s.aborted {
 				break
@@ -194,9 +197,9 @@ func (s *alphaBeta) negamax(depth, alpha, beta int) int {
 		toFront(moves, known.move)
 	}
 	best, bestMove, lowest := -winScore-1, moves[0], alpha
-	for _, m := range moves {
+	for i, m := range moves {
 		mustPlay(s.state, m)
-		v := -s.negamax(depth-1, -beta, -alpha)
+		v := s.after(depth, alpha, beta, i == 0)
 		s.state.Undo()
 		if s.aborted {
 			return 0
@@ -233,6 +236,21 @@ func toFront(moves []engine.Move, m engine.Move) {
 		copy(moves[1:i+1], moves[:i])
 		moves[0] = m
 	}
+}
+
+// after returns the value, for the player who has just moved, of a search depth
+// moves ahead that started with that move, in the window (alpha, beta). With
+// PVS, a move that is not the first is searched with an empty window, which is
+// cheaper, and again if it turns out to be inside the window. The value means
+// nothing if the search was aborted.
+func (s *alphaBeta) after(depth, alpha, beta int, first bool) int {
+	if s.features.PVS && !first {
+		v := -s.negamax(depth-1, -alpha-1, -alpha)
+		if s.aborted || v <= alpha || v >= beta {
+			return v
+		}
+	}
+	return -s.negamax(depth-1, -beta, -alpha)
 }
 
 // cutoff remembers that m, a move of the current position searched depth moves

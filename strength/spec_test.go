@@ -44,6 +44,11 @@ func TestParseAgent(t *testing.T) {
 			t.Errorf("%s: tt %v, want %v", spec, got, want)
 		}
 	}
+	for spec, want := range map[string]bool{"alphabeta": true, "alphabeta:pvs=1": true, "alphabeta:pvs=0": false} {
+		if got := parse(t, spec).(*client.AlphaBetaAgent).Features.PVS; got != want {
+			t.Errorf("%s: pvs %v, want %v", spec, got, want)
+		}
+	}
 	m := parse(t, "mcts:playouts=125,c=0.5").(*client.MCTSAgent)
 	if m.MaxPlayouts != 125 || m.Exploration != 0.5 {
 		t.Errorf("mcts: playouts %d, c %g", m.MaxPlayouts, m.Exploration)
