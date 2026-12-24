@@ -8,6 +8,18 @@ var dirs8 = [8][2]int{
 
 func onBoard(x, y int) bool { return x >= 0 && x < Size && y >= 0 && y < Size }
 
+// FlipCount returns how many pieces m, a legal move of the player to move,
+// would flip. Promotion makes no difference. It does not change s.
+func (s *State) FlipCount(m Move) int {
+	var buf [NumSq]Square
+	if m.IsDrop() {
+		return len(s.flips(m.To, s.turn, buf[:0]))
+	}
+	t := *s // a copy: From must be empty while the flips are computed
+	t.board[m.From] = Piece{}
+	return len(t.flips(m.To, t.turn, buf[:0]))
+}
+
 // flips appends to out every enemy square that would flip if a piece of owner
 // were at square at: in each of 8 directions, a run of one or more enemy
 // pieces (stones and kings included) closed by any piece of owner. No chains.

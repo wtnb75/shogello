@@ -169,16 +169,17 @@ func (s *alphaBeta) order(moves []engine.Move) {
 		move engine.Move
 		rank int
 	}
-	me := s.state.Turn()
 	list := make([]ranked, len(moves))
 	for i, m := range moves {
-		rank := 0
-		if s.state.At(m.To).Kind != engine.NoPiece {
-			rank = 4 * engine.NumSq // above every piece difference
+		// What the move adds to the piece difference, without playing it.
+		rank := 2 * s.state.FlipCount(m)
+		switch {
+		case m.IsDrop():
+			rank++
+		case s.state.At(m.To).Kind != engine.NoPiece:
+			rank += 1 + 4*engine.NumSq // above every piece difference
 		}
-		mustPlay(s.state, m)
-		list[i] = ranked{m, rank + pieceDiff(s.state, me)}
-		s.state.Undo()
+		list[i] = ranked{m, rank}
 	}
 	slices.SortStableFunc(list, func(a, b ranked) int { return cmp.Compare(b.rank, a.rank) })
 	for i, r := range list {
