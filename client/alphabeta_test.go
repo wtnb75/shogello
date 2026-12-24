@@ -398,6 +398,47 @@ func TestAlphaBetaPVSKeepsTheValue(t *testing.T) {
 	}
 }
 
+// LMR may change values, but not miss that a move takes the king or lets it be
+// taken: neither depends on how deep the move is searched.
+func TestAlphaBetaLMRKeepsTheKing(t *testing.T) {
+	var unsafe, winning int
+	all := positions(12, engine.DefaultMoveLimit)
+	for i := 0; i < len(all); i += 5 {
+		s := all[i]
+		a := NewAlphaBetaAgent(1)
+		a.MaxDepth, a.Features.LMR = 4, true
+		if wins := s.WinningMoves(); wins != nil {
+			winning++
+			if m := mustChoose(t, context.Background(), a, s); !slices.Contains(wins, m) {
+				t.Errorf("ply %d: chose %+v, the winning moves are %+v", s.Ply(), m, wins)
+			}
+			continue
+		}
+		legal := s.Legal()
+		safe := keepingTheKing(s, legal)
+		if len(safe) == len(legal) {
+			continue
+		}
+		unsafe++
+		if m := mustChoose(t, context.Background(), a, s); !slices.Contains(safe, m) {
+			t.Errorf("ply %d: chose %+v, which lets the king be taken", s.Ply(), m)
+		}
+	}
+	if unsafe == 0 || winning == 0 {
+		t.Errorf("positions with unsafe moves %d, with winning moves %d: want both", unsafe, winning)
+	}
+}
+
+func TestAlphaBetaLMRSearchesLess(t *testing.T) {
+	features := SearchFeatures{Killer: true, TT: true, PVS: true}
+	_, _, full := searchAll(features, 4)
+	features.LMR = true
+	_, _, reduced := searchAll(features, 4)
+	if reduced >= full {
+		t.Errorf("%d nodes, want fewer than %d", reduced, full)
+	}
+}
+
 // An interrupted search leaves nothing wrong in the table: a search that goes on
 // with the same table finds the right value.
 func TestAlphaBetaTTInterrupted(t *testing.T) {

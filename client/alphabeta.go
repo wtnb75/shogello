@@ -57,6 +57,10 @@ type SearchFeatures struct {
 	// PVS only asks whether a move after the first one is better than the
 	// best so far, and searches it again for its value if it is.
 	PVS bool
+	// LMR looks one move less ahead after a late move that neither takes nor
+	// flips a piece nor threatens the king, and searches it again if it looks
+	// better than the best so far. Unlike the others, it can change values.
+	LMR bool
 }
 
 // DefaultSearchFeatures are the features of NewAlphaBetaAgent.
@@ -114,8 +118,9 @@ func (a *AlphaBetaAgent) search(ctx context.Context, state *engine.State, legal 
 	for depth := 1; depth <= maxDepth; depth++ {
 		alpha, found := -winScore-1, -1
 		for i, m := range moves {
+			reducible := s.reducible(m, depth, i)
 			mustPlay(s.state, m)
-			v := s.after(depth, alpha, winScore+1, i == 0)
+			v := s.after(depth, alpha, winScore+1, i == 0, reducible)
 			state.Undo()
 			if s.aborted {
 				break
@@ -198,8 +203,9 @@ func (s *alphaBeta) negamax(depth, alpha, beta int) int {
 	}
 	best, bestMove, lowest := -winScore-1, moves[0], alpha
 	for i, m := range moves {
+		reducible := s.reducible(m, depth, i)
 		mustPlay(s.state, m)
-		v := s.after(depth, alpha, beta, i == 0)
+		v := s.after(depth, alpha, beta, i == 0, reducible)
 		s.state.Undo()
 		if s.aborted {
 			return 0
@@ -242,8 +248,16 @@ func toFront(moves []engine.Move, m engine.Move) {
 // moves ahead that started with that move, in the window (alpha, beta). With
 // PVS, a move that is not the first is searched with an empty window, which is
 // cheaper, and again if it turns out to be inside the window. The value means
-// nothing if the search was aborted.
-func (s *alphaBeta) after(depth, alpha, beta int, first bool) int {
+// nothing if the search was aborted. A reducible move is first searched one
+// move less deep, unless it threatens the king.
+func (s *alphaBeta) after(depth, alpha, beta int, first, reducible bool) int {
+	// The player to move now is the opponent of the one who has just moved.
+	if reducible && !s.state.KingThreatened(s.state.Turn()) {
+		v := -s.negamax(depth-2, -alpha-1, -alpha)
+		if s.aborted || v <= alpha {
+			return v
+		}
+	}
 	if s.features.PVS && !first {
 		v := -s.negamax(depth-1, -alpha-1, -alpha)
 		if s.aborted || v <= alpha || v >= beta {
@@ -251,6 +265,21 @@ func (s *alphaBeta) after(depth, alpha, beta int, first bool) int {
 		}
 	}
 	return -s.negamax(depth-1, -beta, -alpha)
+}
+
+// The first lateMove moves of a position are never reduced, and neither is any
+// move with less than reduceDepth moves left to look ahead.
+const (
+	lateMove    = 4
+	reduceDepth = 3
+)
+
+// reducible reports whether m, the move at index i of the current position,
+// may be searched less deep.
+func (s *alphaBeta) reducible(m engine.Move, depth, i int) bool {
+	// A drop always flips something.
+	return s.features.LMR && depth >= reduceDepth && i >= lateMove &&
+		!m.IsDrop() && s.state.At(m.To).Kind == engine.NoPiece && s.state.FlipCount(m) == 0
 }
 
 // cutoff remembers that m, a move of the current position searched depth moves
