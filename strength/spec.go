@@ -31,6 +31,9 @@ var kinds = map[string]kind{
 				a.(*client.AlphaBetaAgent).Weights.Mobility = n
 			}),
 			"guard": intKey(0, func(a client.Agent, n int) { a.(*client.AlphaBetaAgent).Weights.Guard = n }),
+			"killer": boolKey(func(a client.Agent, on bool) {
+				a.(*client.AlphaBetaAgent).Features.Killer = on
+			}),
 		},
 	},
 	"greedy": {new: func(seed int64) client.Agent { return client.NewGreedyAgent(seed) }},
@@ -58,6 +61,16 @@ func intKey(lowest int, set func(client.Agent, int)) func(string) (func(client.A
 			return nil, fmt.Errorf("want an integer of %d or more, got %q", lowest, value)
 		}
 		return func(a client.Agent) { set(a, n) }, nil
+	}
+}
+
+// boolKey is a key that turns something on (1) or off (0).
+func boolKey(set func(client.Agent, bool)) func(string) (func(client.Agent), error) {
+	return func(value string) (func(client.Agent), error) {
+		if value != "0" && value != "1" {
+			return nil, fmt.Errorf("want 0 or 1, got %q", value)
+		}
+		return func(a client.Agent) { set(a, value == "1") }, nil
 	}
 }
 

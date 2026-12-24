@@ -38,15 +38,32 @@ type AlphaBetaAgent struct {
 	// means no limit if ctx has a deadline, and DefaultSearchDepth if not.
 	MaxDepth int
 	Weights  EvalWeights
+	Features SearchFeatures
 
 	mu  sync.Mutex
 	rng *rand.Rand
 }
 
-// NewAlphaBetaAgent returns an AlphaBetaAgent with the default weights and a
-// fixed seed (without a time limit, the same seed plays the same way).
+// SearchFeatures turns the improvements of the search on and off. They make it
+// look at fewer positions and do not change the value of a move.
+type SearchFeatures struct {
+	// Killer searches first, after the captures, the moves that have cut off
+	// the search elsewhere.
+	Killer bool
+}
+
+// DefaultSearchFeatures are the features of NewAlphaBetaAgent.
+var DefaultSearchFeatures = SearchFeatures{Killer: true}
+
+// NewAlphaBetaAgent returns an AlphaBetaAgent with the default weights and
+// features and a fixed seed (without a time limit, the same seed plays the same
+// way).
 func NewAlphaBetaAgent(seed int64) *AlphaBetaAgent {
-	return &AlphaBetaAgent{Weights: DefaultEvalWeights, rng: rand.New(rand.NewSource(seed))}
+	return &AlphaBetaAgent{
+		Weights:  DefaultEvalWeights,
+		Features: DefaultSearchFeatures,
+		rng:      rand.New(rand.NewSource(seed)),
+	}
 }
 
 const (
@@ -74,7 +91,7 @@ func (a *AlphaBetaAgent) search(ctx context.Context, state *engine.State, legal 
 		return moves[slices.IndexFunc(moves, func(m engine.Move) bool { return slices.Contains(wins, m) })], winScore - 1
 	}
 
-	s := &alphaBeta{ctx: ctx, state: state, weights: a.Weights, root: state.Ply()}
+	s := &alphaBeta{ctx: ctx, state: state, weights: a.Weights, features: a.Features, root: state.Ply()}
 	s.order(moves)
 	maxDepth := a.MaxDepth
 	if maxDepth <= 0 {
@@ -113,6 +130,10 @@ func (a *AlphaBetaAgent) search(ctx context.Context, state *engine.State, legal 
 	return best, value
 }
 
+// historyTable scores moves by their player, From (shifted by one, since the
+// From of a drop is NoSquare) and To.
+type historyTable [2][engine.NumSq + 1][engine.NumSq]int
+
 // alphaBeta is the state of one search.
 type alphaBeta struct {
 	ctx     context.Context
@@ -120,6 +141,12 @@ type alphaBeta struct {
 	weights EvalWeights
 	root    int // ply of the root position
 	aborted bool
+
+	features SearchFeatures
+	// killers are the last two moves that cut off at each distance from the
+	// root, the newer one first. It grows with the depth that is reached.
+	killers [][2]engine.Move
+	history *historyTable // nil until a move cuts off
 }
 
 // negamax returns the value of the position for the player to move, searched
@@ -155,33 +182,68 @@ func (s *alphaBeta) negamax(depth, alpha, beta int) int {
 		best = max(best, v)
 		alpha = max(alpha, v)
 		if alpha >= beta {
+			s.cutoff(m, depth)
 			break
 		}
 	}
 	return best
 }
 
+// cutoff remembers that m, a move of the current position searched depth moves
+// ahead, has cut off the search. Captures are searched first anyway.
+func (s *alphaBeta) cutoff(m engine.Move, depth int) {
+	if !s.features.Killer || s.state.At(m.To).Kind != engine.NoPiece {
+		return
+	}
+	dist := s.state.Ply() - s.root
+	for len(s.killers) <= dist {
+		s.killers = append(s.killers, [2]engine.Move{})
+	}
+	if k := &s.killers[dist]; k[0] != m {
+		k[0], k[1] = m, k[0]
+	}
+	if s.history == nil {
+		s.history = new(historyTable)
+	}
+	s.history[s.state.Turn()][m.From+1][m.To] += depth * depth
+}
+
 // order sorts moves in the order to search them: those that take a piece first,
-// then those that gain the most pieces, which are the ones that flip many.
+// then the killers, then by history, and among equal ones those that gain the
+// most pieces, which are the ones that flip many.
 // Moves that take the king are not looked for: the search has found them before.
 func (s *alphaBeta) order(moves []engine.Move) {
 	type ranked struct {
-		move engine.Move
-		rank int
+		move                engine.Move
+		tier, history, rank int
+	}
+	var killers [2]engine.Move // the zero Move is never legal
+	if dist := s.state.Ply() - s.root; dist < len(s.killers) {
+		killers = s.killers[dist]
 	}
 	list := make([]ranked, len(moves))
 	for i, m := range moves {
 		// What the move adds to the piece difference, without playing it.
-		rank := 2 * s.state.FlipCount(m)
-		switch {
-		case m.IsDrop():
-			rank++
-		case s.state.At(m.To).Kind != engine.NoPiece:
-			rank += 1 + 4*engine.NumSq // above every piece difference
+		r := ranked{move: m, rank: 2 * s.state.FlipCount(m)}
+		capture := !m.IsDrop() && s.state.At(m.To).Kind != engine.NoPiece
+		if m.IsDrop() || capture {
+			r.rank++
 		}
-		list[i] = ranked{m, rank}
+		switch {
+		case capture:
+			r.tier = 3
+		case m == killers[0]:
+			r.tier = 2
+		case m == killers[1]:
+			r.tier = 1
+		case s.history != nil:
+			r.history = s.history[s.state.Turn()][m.From+1][m.To]
+		}
+		list[i] = r
 	}
-	slices.SortStableFunc(list, func(a, b ranked) int { return cmp.Compare(b.rank, a.rank) })
+	slices.SortStableFunc(list, func(a, b ranked) int {
+		return cmp.Or(cmp.Compare(b.tier, a.tier), cmp.Compare(b.history, a.history), cmp.Compare(b.rank, a.rank))
+	})
 	for i, r := range list {
 		moves[i] = r.move
 	}
