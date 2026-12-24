@@ -25,23 +25,51 @@ func (s *State) KingThreatened(c Color) bool {
 	if s.result != Ongoing {
 		return false
 	}
-	t := *s // shallow copy to change the turn; the history is not used
-	t.turn = c.Opp()
-
-	for from := Square(0); from < NumSq; from++ {
-		// targets returns false when the callback stopped it at a winning move.
-		if t.movable(from) && !t.targets(from, func(to Square) bool {
-			return !t.takesKing(Move{From: from, To: to})
-		}) {
-			return true
+	king := Square(slices.Index(s.board[:], Piece{King, c}))
+	if king < 0 {
+		return false
+	}
+	// Instead of computing the flips of every move, mark once the squares on
+	// which an arriving piece of the opponent would capture or flip the king.
+	var takes [NumSq]bool
+	takes[king] = true
+	kx, ky := king.XY()
+	for _, d := range dirs8 {
+		// A flip needs a piece of the opponent behind the king, after nothing
+		// but pieces of c. The arriving piece cannot be that one: none can move
+		// from there to the other side of the king.
+		x, y := kx-d[0], ky-d[1]
+		for onBoard(x, y) && s.board[sq(x, y)].Kind != NoPiece && s.board[sq(x, y)].Owner == c {
+			x, y = x-d[0], y-d[1]
+		}
+		if !onBoard(x, y) || s.board[sq(x, y)].Kind == NoPiece {
+			continue
+		}
+		// In front of the king, it can capture any piece of the run of c, or
+		// arrive on the empty square that ends the run.
+		for x, y = kx+d[0], ky+d[1]; onBoard(x, y); x, y = x+d[0], y+d[1] {
+			p := s.board[sq(x, y)]
+			if p.Kind == NoPiece {
+				// A drop that flips a king flips something, so it is legal.
+				if s.stones[c.Opp()] > 0 {
+					return true
+				}
+				takes[sq(x, y)] = true
+				break
+			}
+			if p.Owner != c {
+				break
+			}
+			takes[sq(x, y)] = true
 		}
 	}
-	if t.stones[t.turn] > 0 {
-		for to := Square(0); to < NumSq; to++ {
-			// A drop that flips a king flips something, so it is legal.
-			if t.board[to].Kind == NoPiece && t.takesKing(Move{From: NoSquare, To: to}) {
-				return true
-			}
+
+	t := *s // shallow copy to change the turn; the history is not used
+	t.turn = c.Opp()
+	for from := Square(0); from < NumSq; from++ {
+		// targets returns false when the callback stopped it at such a square.
+		if t.movable(from) && !t.targets(from, func(to Square) bool { return !takes[to] }) {
+			return true
 		}
 	}
 	return false

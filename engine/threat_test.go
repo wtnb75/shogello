@@ -104,11 +104,13 @@ func TestThreatsMatchNaiveInRandomGames(t *testing.T) {
 func TestThreatsMatchNaiveOnRandomBoards(t *testing.T) {
 	var n threatCounts
 	rng := rand.New(rand.NewSource(5))
-	for range 5000 {
+	for range 20000 {
 		s := &State{moveLimit: 1 + rng.Intn(3), turn: Color(rng.Intn(2))}
 		s.stones = [2]int{rng.Intn(2), rng.Intn(2)}
+		// Sparse to nearly full boards: long and short lines to the kings.
+		density := 10 + rng.Intn(80)
 		for q := range s.board {
-			if rng.Intn(100) < 40 {
+			if rng.Intn(100) < density {
 				// Any piece but a king: each side gets exactly one below.
 				s.board[q] = Piece{Kind(int(Rook) + rng.Intn(int(Stone-Rook)+1)), Color(rng.Intn(2))}
 			}
