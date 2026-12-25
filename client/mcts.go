@@ -14,8 +14,9 @@ import (
 // MaxPlayouts when there is no time limit.
 const DefaultPlayouts = 500
 
-// exploration is the constant of UCB1.
-const exploration = math.Sqrt2
+// exploration is the default constant of UCB1. In matches 0.25 beat the square
+// root of 2 (docs/strength.md).
+const exploration = 0.25
 
 // MCTSAgent searches with Monte Carlo tree search (UCT): it needs no evaluation,
 // only playouts to the end of the game, in which a move that takes the king (or
@@ -29,8 +30,7 @@ type MCTSAgent struct {
 	// MaxPlayouts is the largest number of playouts per move. Zero or negative
 	// means no limit if ctx has a deadline, and DefaultPlayouts if not.
 	MaxPlayouts int
-	// Exploration is the constant of UCB1. Zero or negative means the square
-	// root of 2.
+	// Exploration is the constant of UCB1. Zero or negative means 0.25.
 	Exploration float64
 
 	mu  sync.Mutex
