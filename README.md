@@ -376,7 +376,7 @@ agent := client.NewBookAgent(b, client.NewGreedyAgent(1), 1, client.BookOptions{
 
 `Ludii-1.3.14.jar` をリポジトリ直下に置くと、`go test ./tools/ludii/` が Ludii とランダム対局・偏らせた対局（`king`・`stone`・`trap`）を突き合わせる（詳細は `tools/ludii/README.md`）。jar が無ければスキップされる。
 
-CI（GitHub Actions、`.github/workflows/ci.yml`）は pull request と main への push で `task build`・`task test`・`task lint` と `go test -race ./...` を実行する。jar を置かないので、CI では Ludii の突き合わせはスキップされる。
+CI（GitHub Actions、`.github/workflows/ci.yml`）はどのブランチへの push でも（フォークからの pull request では動かない）`task build`・`task test`・`task lint` と `go test -race ./...` を実行する。jar を置かないので、CI では Ludii の突き合わせはスキップされる。
 
 ## 設計
 

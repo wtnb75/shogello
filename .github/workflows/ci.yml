@@ -1,10 +1,9 @@
 name: CI
 
 on:
-  # A branch with a pull request is checked by pull_request alone.
+  # Pushes alone, so that a branch with a pull request is not checked twice.
+  # Pull requests from forks are not checked.
   push:
-    branches: [main]
-  pull_request:
 
 permissions:
   contents: read
