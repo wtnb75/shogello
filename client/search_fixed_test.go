@@ -36,6 +36,7 @@ func TestAlphaBetaSearchIsUnchanged(t *testing.T) {
 	} {
 		a := NewAlphaBetaAgent(1)
 		a.MaxDepth = want.depth
+		a.Features.Quiescence = false // added later; it changes what is searched
 		c := &countingContext{Context: context.Background(), limit: 1 << 30}
 		s := all[want.position]
 		move, value := a.search(c, s, s.Legal())

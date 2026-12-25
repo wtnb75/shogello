@@ -39,7 +39,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("shogello-arena", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	available := strings.Join(strength.AgentNames(), ", ") +
-		", optionally followed by :key=value,... (alphabeta: depth, piece, king, stone, mobility, guard, killer, tt, pvs, lmr; mcts: playouts, c)"
+		", optionally followed by :key=value,... (alphabeta: depth, piece, king, stone, mobility, guard, killer, tt, pvs, lmr, qs; mcts: playouts, c)"
 	nameA := fs.String("a", "random", "agent A: "+available)
 	nameB := fs.String("b", "random", "agent B: "+available)
 	games := fs.Int("games", 100, "games to play (fixed length; cannot be combined with the SPRT flags)")

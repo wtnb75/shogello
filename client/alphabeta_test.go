@@ -311,6 +311,9 @@ func plainValue(a *AlphaBetaAgent, s *engine.State, depth, dist int) int {
 		return winScore - (dist + 1)
 	}
 	if depth == 0 {
+		if a.Features.Quiescence {
+			return plainQuiescence(a, s, quiescencePlies, dist)
+		}
 		return a.Weights.evaluate(s)
 	}
 	best := -winScore - 1
@@ -443,6 +446,7 @@ func TestAlphaBetaLMRSearchesLess(t *testing.T) {
 // with the same table finds the right value.
 func TestAlphaBetaTTInterrupted(t *testing.T) {
 	a := NewAlphaBetaAgent(1)
+	a.Features.Quiescence = false // about the table; the plain search would take long
 	var interrupted int
 	for _, s := range valuePositions() {
 		if s.MoveLimit()-s.Ply() < 3 {
@@ -456,7 +460,7 @@ func TestAlphaBetaTTInterrupted(t *testing.T) {
 				weights: a.Weights,
 				root:    s.Ply(),
 
-				features: SearchFeatures{TT: true},
+				features: SearchFeatures{TT: true, Quiescence: a.Features.Quiescence},
 			}
 			ab.negamax(3, -winScore-1, winScore+1)
 			if !ab.aborted {
@@ -481,6 +485,7 @@ func TestAlphaBetaTTStartsEachSearchEmpty(t *testing.T) {
 	first.MaxDepth, second.MaxDepth = 3, 3
 	// The values are compared with those of a plain search, which LMR changes.
 	first.Features.LMR, second.Features.LMR = false, false
+	first.Features.Quiescence, second.Features.Quiescence = false, false // or the plain search takes long
 	second.Weights = EvalWeights{Piece: 7}
 	for _, s := range valuePositions() {
 		if s.MoveLimit()-s.Ply() < 3 {
