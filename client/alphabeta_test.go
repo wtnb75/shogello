@@ -479,6 +479,8 @@ func TestAlphaBetaTTInterrupted(t *testing.T) {
 func TestAlphaBetaTTStartsEachSearchEmpty(t *testing.T) {
 	first, second := NewAlphaBetaAgent(1), NewAlphaBetaAgent(1)
 	first.MaxDepth, second.MaxDepth = 3, 3
+	// The values are compared with those of a plain search, which LMR changes.
+	first.Features.LMR, second.Features.LMR = false, false
 	second.Weights = EvalWeights{Piece: 7}
 	for _, s := range valuePositions() {
 		if s.MoveLimit()-s.Ply() < 3 {

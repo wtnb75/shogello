@@ -64,7 +64,7 @@ type SearchFeatures struct {
 }
 
 // DefaultSearchFeatures are the features of NewAlphaBetaAgent.
-var DefaultSearchFeatures = SearchFeatures{Killer: true, TT: true, PVS: true}
+var DefaultSearchFeatures = SearchFeatures{Killer: true, TT: true, PVS: true, LMR: true}
 
 // NewAlphaBetaAgent returns an AlphaBetaAgent with the default weights and
 // features and a fixed seed (without a time limit, the same seed plays the same

@@ -49,7 +49,7 @@ func TestParseAgent(t *testing.T) {
 			t.Errorf("%s: pvs %v, want %v", spec, got, want)
 		}
 	}
-	for spec, want := range map[string]bool{"alphabeta": false, "alphabeta:lmr=1": true, "alphabeta:lmr=0": false} {
+	for spec, want := range map[string]bool{"alphabeta": true, "alphabeta:lmr=1": true, "alphabeta:lmr=0": false} {
 		if got := parse(t, spec).(*client.AlphaBetaAgent).Features.LMR; got != want {
 			t.Errorf("%s: lmr %v, want %v", spec, got, want)
 		}
