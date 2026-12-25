@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # A branch with a pull request is checked by pull_request alone.
   push:
+    branches: [main]
   pull_request:
 
 permissions:
