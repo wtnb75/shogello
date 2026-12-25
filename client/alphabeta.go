@@ -12,7 +12,7 @@ import (
 
 // DefaultSearchDepth is the depth to which an AlphaBetaAgent without a MaxDepth
 // searches when there is no time limit.
-const DefaultSearchDepth = 4
+const DefaultSearchDepth = 5
 
 // EvalWeights are the weights of the evaluation of a position, seen by the
 // player to move. A zero weight drops its term.
