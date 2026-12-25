@@ -1,7 +1,7 @@
 package engine
 
 import (
-	"cmp"
+	"math/bits"
 	"slices"
 )
 
@@ -76,62 +76,97 @@ func slideDirs(k Kind, f int) [][2]int {
 	return nil
 }
 
-type offsets [2][Stone + 1][][2]int // indexed by owner and kind
-
-// The tables are built once so that move generation does not allocate them.
+// The squares that a piece can step to, and the directions of dirs8 in which it
+// slides, are built once so that move generation only reads them.
 var (
-	stepTable  = offsetTable(stepOffsets)
-	slideTable = offsetTable(slideDirs)
+	stepTable = func() (t [2][Stone + 1][NumSq][]Square) {
+		for _, c := range []Color{Black, White} {
+			for k := range Stone + 1 {
+				for q := range Square(NumSq) {
+					x, y := q.XY()
+					for _, o := range stepOffsets(k, forward(c)) {
+						if onBoard(x+o[0], y+o[1]) {
+							t[c][k][q] = append(t[c][k][q], sq(x+o[0], y+o[1]))
+						}
+					}
+				}
+			}
+		}
+		return t
+	}()
+	slideTable = func() (t [2][Stone + 1][]int) {
+		for _, c := range []Color{Black, White} {
+			for k := range Stone + 1 {
+				for _, d := range slideDirs(k, forward(c)) {
+					t[c][k] = append(t[c][k], slices.Index(dirs8[:], d))
+				}
+			}
+		}
+		return t
+	}()
 )
 
-func offsetTable(gen func(Kind, int) [][2]int) (t offsets) {
-	for _, c := range []Color{Black, White} {
+// reachTable holds the squares that a piece could move to if the others did not
+// matter. It is a quick way to tell that a piece cannot reach any of some squares.
+var reachTable = func() (t [2][Stone + 1][NumSq]squareSet) {
+	for c := range t {
 		for k := range Stone + 1 {
-			t[c][k] = gen(k, forward(c))
+			for q := range Square(NumSq) {
+				for _, to := range stepTable[c][k][q] {
+					t[c][k][q].add(to)
+				}
+				for _, d := range slideTable[c][k] {
+					for _, to := range rays[q][d] {
+						t[c][k][q].add(to)
+					}
+				}
+			}
 		}
 	}
 	return t
+}()
+
+// squareSet is a set of squares, one bit per square.
+type squareSet [2]uint64
+
+func (b *squareSet) add(q Square)     { b[q>>6&1] |= 1 << (q & 63) }
+func (b squareSet) has(q Square) bool { return b[q>>6&1]&(1<<(q&63)) != 0 }
+func (b squareSet) len() int          { return bits.OnesCount64(b[0]) + bits.OnesCount64(b[1]) }
+func (b squareSet) meets(c squareSet) bool {
+	return b[0]&c[0] != 0 || b[1]&c[1] != 0
 }
 
 // movable reports whether from holds a piece that the player to move can move.
-func (s *State) movable(from Square) bool {
+func (s *State) movable(from Square) bool { return s.movableBy(from, s.turn) }
+
+// movableBy reports whether from holds a piece that c moves on its turns.
+func (s *State) movableBy(from Square, c Color) bool {
 	p := s.board[from]
-	return p.Kind != NoPiece && p.Kind != Stone && p.Owner == s.turn
+	return p.Kind != NoPiece && p.Kind != Stone && p.Owner == c
 }
 
-// targets calls yield for each square the piece on from can move to, until
-// yield returns false. It reports whether every target was visited.
-func (s *State) targets(from Square, yield func(to Square) bool) bool {
+// targetSet returns the squares the piece on from can move to.
+func (s *State) targetSet(from Square) (set squareSet) {
 	p := s.board[from]
-	fx, fy := from.XY()
-	for _, o := range stepTable[p.Owner][p.Kind] {
-		tx, ty := fx+o[0], fy+o[1]
-		if !onBoard(tx, ty) {
-			continue
-		}
-		if t := s.board[sq(tx, ty)]; t.Kind == NoPiece || t.Owner != p.Owner {
-			if !yield(sq(tx, ty)) {
-				return false
-			}
+	for _, to := range stepTable[p.Owner][p.Kind][from] {
+		if t := s.board[to]; t.Kind == NoPiece || t.Owner != p.Owner {
+			set.add(to)
 		}
 	}
 	for _, d := range slideTable[p.Owner][p.Kind] {
-		tx, ty := fx+d[0], fy+d[1]
-		for onBoard(tx, ty) {
-			t := s.board[sq(tx, ty)]
-			if t.Kind != NoPiece && t.Owner == p.Owner {
-				break
+		for _, to := range rays[from][d] {
+			t := s.board[to]
+			if t.Kind == NoPiece {
+				set.add(to)
+				continue
 			}
-			if !yield(sq(tx, ty)) {
-				return false
+			if t.Owner != p.Owner {
+				set.add(to)
 			}
-			if t.Kind != NoPiece {
-				break
-			}
-			tx, ty = tx+d[0], ty+d[1]
+			break
 		}
 	}
-	return true
+	return set
 }
 
 // canDrop reports whether the player to move, holding a stone, may drop it on to.
@@ -139,8 +174,12 @@ func (s *State) canDrop(to Square) bool {
 	if s.board[to].Kind != NoPiece {
 		return false
 	}
-	var buf [NumSq]Square
-	return len(s.flips(to, s.turn, buf[:0])) > 0
+	for d := range dirs8 {
+		if s.run(rays[to][d], s.turn, NoSquare) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // isLegal reports whether m is one of Legal(), without listing all moves.
@@ -154,7 +193,7 @@ func (s *State) isLegal(m Move) bool {
 	if m.From < 0 || m.From >= NumSq || !s.movable(m.From) {
 		return false
 	}
-	if s.targets(m.From, func(to Square) bool { return to != m.To }) {
+	if !s.targetSet(m.From).has(m.To) {
 		return false // m.To is not a target
 	}
 	plain, promote := s.promotions(m.From, m.To)
@@ -171,7 +210,7 @@ func (s *State) hasLegalMove() bool {
 	}
 	for from := Square(0); from < NumSq; from++ {
 		// Every target gives at least one move.
-		if s.movable(from) && !s.targets(from, func(Square) bool { return false }) {
+		if s.movable(from) && s.targetSet(from) != (squareSet{}) {
 			return true
 		}
 	}
@@ -191,24 +230,11 @@ func (s *State) Legal() []Move {
 	if s.result != Ongoing {
 		return nil
 	}
-	var moves []Move
-
-	for from := Square(0); from < NumSq; from++ {
-		if !s.movable(from) {
-			continue
-		}
-		s.targets(from, func(to Square) bool {
-			plain, promote := s.promotions(from, to)
-			if plain {
-				moves = append(moves, Move{From: from, To: to})
-			}
-			if promote {
-				moves = append(moves, Move{From: from, To: to, Promote: true})
-			}
-			return true
-		})
-	}
-
+	// Collect on the stack first so that the result is allocated only once.
+	// The moves are generated in their order: drops first, as NoSquare is the
+	// smallest From.
+	var buf [256]Move
+	moves := buf[:0]
 	if s.stones[s.turn] > 0 {
 		for to := Square(0); to < NumSq; to++ {
 			if s.canDrop(to) {
@@ -217,22 +243,27 @@ func (s *State) Legal() []Move {
 		}
 	}
 
-	slices.SortFunc(moves, func(a, b Move) int {
-		if c := cmp.Compare(a.From, b.From); c != 0 {
-			return c
+	for from := Square(0); from < NumSq; from++ {
+		if !s.movable(from) {
+			continue
 		}
-		if c := cmp.Compare(a.To, b.To); c != 0 {
-			return c
+		for i, word := range s.targetSet(from) {
+			for ; word != 0; word &= word - 1 {
+				to := Square(i*64 + bits.TrailingZeros64(word))
+				plain, promote := s.promotions(from, to)
+				if plain {
+					moves = append(moves, Move{From: from, To: to})
+				}
+				if promote {
+					moves = append(moves, Move{From: from, To: to, Promote: true})
+				}
+			}
 		}
-		switch {
-		case a.Promote == b.Promote:
-			return 0
-		case !a.Promote:
-			return -1
-		}
-		return 1
-	})
-	return moves
+	}
+	if len(moves) == 0 {
+		return nil
+	}
+	return slices.Clone(moves)
 }
 
 // promotions reports which variants of the piece move from->to are allowed:

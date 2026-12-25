@@ -8,15 +8,10 @@ func (s *State) Mobility(c Color) int {
 	if s.result != Ongoing {
 		return 0
 	}
-	t := *s // shallow copy to change the turn; the history is not used
-	t.turn = c
 	n := 0
-	for from := Square(0); from < NumSq; from++ {
-		if t.movable(from) {
-			t.targets(from, func(Square) bool {
-				n++
-				return true
-			})
+	for from := range Square(NumSq) {
+		if s.movableBy(from, c) {
+			n += s.targetSet(from).len()
 		}
 	}
 	return n

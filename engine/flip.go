@@ -8,44 +8,53 @@ var dirs8 = [8][2]int{
 
 func onBoard(x, y int) bool { return x >= 0 && x < Size && y >= 0 && y < Size }
 
+// rays lists, for each square and each direction of dirs8, the squares up to
+// the edge of the board, the nearest first.
+var rays = func() (t [NumSq][8][]Square) {
+	for q := range Square(NumSq) {
+		x0, y0 := q.XY()
+		for i, d := range dirs8 {
+			for x, y := x0+d[0], y0+d[1]; onBoard(x, y); x, y = x+d[0], y+d[1] {
+				t[q][i] = append(t[q][i], sq(x, y))
+			}
+		}
+	}
+	return t
+}()
+
 // FlipCount returns how many pieces m, a legal move of the player to move,
 // would flip. Promotion makes no difference. It does not change s.
 func (s *State) FlipCount(m Move) int {
-	var buf [NumSq]Square
-	if m.IsDrop() {
-		return len(s.flips(m.To, s.turn, buf[:0]))
+	n := 0
+	for d := range dirs8 {
+		// From is empty once the move is made; a drop has no From.
+		n += s.run(rays[m.To][d], s.turn, m.From)
 	}
-	t := *s // a copy: From must be empty while the flips are computed
-	t.board[m.From] = Piece{}
-	return len(t.flips(m.To, t.turn, buf[:0]))
+	return n
+}
+
+// run returns how many pieces at the start of ray would flip toward a piece of
+// owner: a run of one or more enemy pieces (stones and kings included) closed
+// by any piece of owner. The square empty counts as empty.
+func (s *State) run(ray []Square, owner Color, empty Square) int {
+	for n, q := range ray {
+		p := s.board[q]
+		if p.Kind == NoPiece || q == empty {
+			break
+		}
+		if p.Owner == owner {
+			return n
+		}
+	}
+	return 0
 }
 
 // flips appends to out every enemy square that would flip if a piece of owner
-// were at square at: in each of 8 directions, a run of one or more enemy
-// pieces (stones and kings included) closed by any piece of owner. No chains.
+// were at square at: in each of 8 directions, the run that run finds. No chains.
 func (s *State) flips(at Square, owner Color, out []Square) []Square {
-	x0, y0 := at.XY()
-	for _, d := range dirs8 {
-		n := 0
-		x, y := x0+d[0], y0+d[1]
-		for onBoard(x, y) {
-			p := s.board[sq(x, y)]
-			if p.Kind == NoPiece {
-				n = 0
-				break
-			}
-			if p.Owner == owner {
-				break
-			}
-			n++
-			x, y = x+d[0], y+d[1]
-		}
-		if n == 0 || !onBoard(x, y) {
-			continue
-		}
-		for i := 1; i <= n; i++ {
-			out = append(out, sq(x0+d[0]*i, y0+d[1]*i))
-		}
+	for d := range dirs8 {
+		ray := rays[at][d]
+		out = append(out, ray[:s.run(ray, owner, NoSquare)]...)
 	}
 	return out
 }
