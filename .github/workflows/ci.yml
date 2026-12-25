@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  # Pushes alone, so that a branch with a pull request is not checked twice.
+  # Pull requests from forks are not checked.
   push:
-  pull_request:
 
 permissions:
   contents: read
