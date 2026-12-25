@@ -45,9 +45,9 @@ type AlphaBetaAgent struct {
 	rng *rand.Rand
 }
 
-// SearchFeatures turns the improvements of the search on and off. They make it
-// look at fewer positions. Except for LMR and Quiescence, they do not change the
-// value of a move.
+// SearchFeatures turns the improvements of the search on and off. Except for
+// Quiescence, they make it look at fewer positions. Except for Quiescence and
+// LMR, they do not change the value of a move.
 type SearchFeatures struct {
 	// Quiescence looks past the depth, up to quiescencePlies moves, at the
 	// moves that take a piece or flip loudFlips or more, and at every move of a
