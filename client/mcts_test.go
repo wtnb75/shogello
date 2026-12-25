@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"math"
 	"math/rand"
 	"slices"
 	"testing"
@@ -344,10 +343,10 @@ func TestMCTSExploration(t *testing.T) {
 	for _, s := range positions(3, engine.DefaultMoveLimit)[:6] {
 		unset := mctsWith(1, 200)
 		set := mctsWith(1, 200)
-		set.Exploration = math.Sqrt2
+		set.Exploration = 0.25
 		a, b := mustChoose(t, context.Background(), unset, s), mustChoose(t, context.Background(), set, s)
 		if a != b {
-			t.Fatalf("ply %d: the default chose %+v, sqrt 2 chose %+v", s.Ply(), a, b)
+			t.Fatalf("ply %d: the default chose %+v, c=0.25 chose %+v", s.Ply(), a, b)
 		}
 	}
 }
