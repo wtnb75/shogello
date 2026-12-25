@@ -69,7 +69,7 @@ func TestNegamaxStoresTheBound(t *testing.T) {
 		} {
 			ab := &alphaBeta{
 				ctx: context.Background(), state: s.Clone(), weights: a.Weights, root: s.Ply(),
-				features: SearchFeatures{TT: true},
+				features: SearchFeatures{TT: true, Quiescence: a.Features.Quiescence},
 			}
 			got := ab.negamax(depth, tc.alpha, tc.beta)
 			e, ok := ab.table.lookup(s.Hash(), s.Ply())

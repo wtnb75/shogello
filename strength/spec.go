@@ -41,6 +41,9 @@ var kinds = map[string]kind{
 			"pvs": boolKey(func(a client.Agent, on bool) {
 				a.(*client.AlphaBetaAgent).Features.PVS = on
 			}),
+			"qs": boolKey(func(a client.Agent, on bool) {
+				a.(*client.AlphaBetaAgent).Features.Quiescence = on
+			}),
 		},
 	},
 	"greedy": {new: func(seed int64) client.Agent { return client.NewGreedyAgent(seed) }},

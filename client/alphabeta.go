@@ -34,8 +34,9 @@ var DefaultEvalWeights = EvalWeights{Piece: 100, KingDanger: 150, Stone: 50, Mob
 // the search order does not tell apart, the choice is random. Its fields must
 // not change while the agent is used.
 type AlphaBetaAgent struct {
-	// MaxDepth is the largest number of moves to look ahead. Zero or negative
-	// means no limit if ctx has a deadline, and DefaultSearchDepth if not.
+	// MaxDepth is the largest number of moves to look ahead, not counting those
+	// of the quiescence search. Zero or negative means no limit if ctx has a
+	// deadline, and DefaultSearchDepth if not.
 	MaxDepth int
 	Weights  EvalWeights
 	Features SearchFeatures
@@ -44,9 +45,14 @@ type AlphaBetaAgent struct {
 	rng *rand.Rand
 }
 
-// SearchFeatures turns the improvements of the search on and off. They make it
-// look at fewer positions. Except for LMR, they do not change the value of a move.
+// SearchFeatures turns the improvements of the search on and off. Except for
+// Quiescence, they make it look at fewer positions. Except for Quiescence and
+// LMR, they do not change the value of a move.
 type SearchFeatures struct {
+	// Quiescence looks past the depth, up to quiescencePlies moves, at the
+	// moves that take a piece or flip loudFlips or more, and at every move of a
+	// player whose king is threatened.
+	Quiescence bool
 	// Killer searches first, after the captures, the moves that have cut off
 	// the search elsewhere.
 	Killer bool
@@ -59,12 +65,12 @@ type SearchFeatures struct {
 	PVS bool
 	// LMR looks one move less ahead after a late move that neither takes nor
 	// flips a piece nor threatens the king, and searches it again if it looks
-	// better than the best so far. Unlike the others, it can change values.
+	// better than the best so far. It can change values.
 	LMR bool
 }
 
 // DefaultSearchFeatures are the features of NewAlphaBetaAgent.
-var DefaultSearchFeatures = SearchFeatures{Killer: true, TT: true, PVS: true, LMR: true}
+var DefaultSearchFeatures = SearchFeatures{Killer: true, TT: true, PVS: true, LMR: true, Quiescence: true}
 
 // NewAlphaBetaAgent returns an AlphaBetaAgent with the default weights and
 // features and a fixed seed (without a time limit, the same seed plays the same
@@ -163,9 +169,19 @@ type alphaBeta struct {
 	table   *table        // nil until a position is stored
 }
 
+const (
+	// quiescencePlies is how many moves past the depth the quiescence search
+	// looks at most.
+	quiescencePlies = 4
+	// loudFlips is the fewest flips that make the quiescence search follow a
+	// move that takes no piece.
+	loudFlips = 3
+)
+
 // negamax returns the value of the position for the player to move, searched
 // depth moves ahead in the window (alpha, beta); outside the window it is only a
-// bound. Once ctx has ended it sets aborted, and the value means nothing.
+// bound. A depth below zero counts the moves of the quiescence search. Once ctx
+// has ended it sets aborted, and the value means nothing.
 func (s *alphaBeta) negamax(depth, alpha, beta int) int {
 	if s.aborted || s.ctx.Err() != nil {
 		s.aborted = true
@@ -180,7 +196,10 @@ func (s *alphaBeta) negamax(depth, alpha, beta int) int {
 		return winScore - (dist + 1)
 	}
 	if depth <= 0 {
-		return s.weights.evaluate(s.state)
+		if !s.features.Quiescence || depth <= -quiescencePlies {
+			return s.weights.evaluate(s.state)
+		}
+		return s.quiesce(depth, alpha, beta)
 	}
 
 	var hash uint64
@@ -233,6 +252,46 @@ func (s *alphaBeta) negamax(depth, alpha, beta int) int {
 		s.table.store(e)
 	}
 	return best
+}
+
+// quiesce is negamax past the depth. The player to move may stop at the static
+// value instead of moving, and only loud moves are followed, unless its king is
+// threatened: then every move is searched. Nothing is remembered.
+func (s *alphaBeta) quiesce(depth, alpha, beta int) int {
+	best := -winScore - 1
+	inCheck := s.state.KingThreatened(s.state.Turn())
+	if !inCheck {
+		best = s.weights.evaluate(s.state)
+		if best >= beta {
+			return best
+		}
+		alpha = max(alpha, best)
+	}
+	moves := s.state.Legal()
+	if !inCheck {
+		moves = slices.DeleteFunc(moves, func(m engine.Move) bool { return !s.loud(m) })
+	}
+	s.order(moves)
+	for _, m := range moves {
+		mustPlay(s.state, m)
+		v := -s.negamax(depth-1, -beta, -alpha)
+		s.state.Undo()
+		if s.aborted {
+			return 0
+		}
+		best = max(best, v)
+		alpha = max(alpha, v)
+		if alpha >= beta {
+			break
+		}
+	}
+	return best
+}
+
+// loud reports whether m, a move of the current position, takes a piece or
+// flips at least loudFlips.
+func (s *alphaBeta) loud(m engine.Move) bool {
+	return !m.IsDrop() && s.state.At(m.To).Kind != engine.NoPiece || s.state.FlipCount(m) >= loudFlips
 }
 
 // toFront moves m, if it is one of moves, to the start and keeps the order of
