@@ -31,8 +31,8 @@ func (s *State) KingThreatened(c Color) bool {
 	}
 	// Instead of computing the flips of every move, mark once the squares on
 	// which an arriving piece of the opponent would capture or flip the king.
-	var takes [NumSq]bool
-	takes[king] = true
+	var takes squareSet
+	takes.add(king)
 	kx, ky := king.XY()
 	for _, d := range dirs8 {
 		// A flip needs a piece of the opponent behind the king, after nothing
@@ -54,21 +54,21 @@ func (s *State) KingThreatened(c Color) bool {
 				if s.stones[c.Opp()] > 0 {
 					return true
 				}
-				takes[sq(x, y)] = true
+				takes.add(sq(x, y))
 				break
 			}
 			if p.Owner != c {
 				break
 			}
-			takes[sq(x, y)] = true
+			takes.add(sq(x, y))
 		}
 	}
 
-	t := *s // shallow copy to change the turn; the history is not used
-	t.turn = c.Opp()
-	for from := Square(0); from < NumSq; from++ {
-		// targets returns false when the callback stopped it at such a square.
-		if t.movable(from) && !t.targets(from, func(to Square) bool { return !takes[to] }) {
+	for from := range Square(NumSq) {
+		if !s.movableBy(from, c.Opp()) {
+			continue
+		}
+		if p := s.board[from]; reachTable[p.Owner][p.Kind][from].meets(takes) && s.targetSet(from).meets(takes) {
 			return true
 		}
 	}

@@ -335,7 +335,14 @@ func (s *alphaBeta) order(moves []engine.Move) {
 		list[i] = r
 	}
 	slices.SortStableFunc(list, func(a, b ranked) int {
-		return cmp.Or(cmp.Compare(b.tier, a.tier), cmp.Compare(b.history, a.history), cmp.Compare(b.rank, a.rank))
+		// Not cmp.Or, which would compare all three every time.
+		if c := cmp.Compare(b.tier, a.tier); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(b.history, a.history); c != 0 {
+			return c
+		}
+		return cmp.Compare(b.rank, a.rank)
 	})
 	for i, r := range list {
 		moves[i] = r.move
