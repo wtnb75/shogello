@@ -45,7 +45,7 @@ type AlphaBetaAgent struct {
 }
 
 // SearchFeatures turns the improvements of the search on and off. They make it
-// look at fewer positions and do not change the value of a move.
+// look at fewer positions. Except for LMR, they do not change the value of a move.
 type SearchFeatures struct {
 	// Killer searches first, after the captures, the moves that have cut off
 	// the search elsewhere.

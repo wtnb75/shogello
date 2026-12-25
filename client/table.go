@@ -68,7 +68,7 @@ func (t *table) store(e entry) { *t.slot(e.hash, e.ply) = e }
 
 // settles reports whether e gives the value of a search depth moves ahead in the
 // window (alpha, beta). An entry of another depth does not: the value of a
-// search does not depend on what the table holds.
+// search does not depend on what the table holds (without LMR).
 func (e entry) settles(depth, alpha, beta int) bool {
 	return e.depth == depth && (e.bound == exactValue ||
 		e.bound == lowerBound && e.value >= beta ||
