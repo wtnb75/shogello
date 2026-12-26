@@ -26,7 +26,7 @@ func TestParseAgent(t *testing.T) {
 		t.Errorf("alphabeta:depth=2,stone=0: weights %+v, depth %d", a.Weights, a.MaxDepth)
 	}
 	a = parse(t, "alphabeta:piece=1,king=2,mobility=3").(*client.AlphaBetaAgent)
-	if want := (client.EvalWeights{Piece: 1, KingDanger: 2, Stone: 50, Mobility: 3}); a.Weights != want {
+	if want := (client.EvalWeights{Piece: 1, KingDanger: 2, Stone: 50, Mobility: 3, Kind: 25, Edge: 10, KingEdge: 30}); a.Weights != want {
 		t.Errorf("weights %+v, want %+v", a.Weights, want)
 	}
 	for spec, want := range map[string]int{"alphabeta:guard=0": 0, "alphabeta:guard=20": 20} {

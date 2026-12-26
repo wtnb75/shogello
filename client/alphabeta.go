@@ -22,10 +22,15 @@ type EvalWeights struct {
 	Stone      int // per stone in hand more than the opponent
 	Mobility   int // per square more than the opponent that the pieces can move to
 	Guard      int // per own piece next to the king more than next to the opponent's
+
+	// The terms below are also counted for the player to move minus the opponent.
+	Kind     int // per unit of kindExtra of the pieces on the board
+	Edge     int // per piece on an edge of the board, twice in a corner
+	KingEdge int // the same for the king alone
 }
 
 // DefaultEvalWeights are the weights of NewAlphaBetaAgent.
-var DefaultEvalWeights = EvalWeights{Piece: 100, KingDanger: 150, Stone: 50, Mobility: 2}
+var DefaultEvalWeights = EvalWeights{Piece: 100, KingDanger: 150, Stone: 50, Mobility: 2, Kind: 25, Edge: 10, KingEdge: 30}
 
 // AlphaBetaAgent searches with alpha-beta, one move deeper at a time, until the
 // time for the move is up, the depth limit is reached or the game is proven won
@@ -431,6 +436,9 @@ func (w EvalWeights) evaluate(s *engine.State) int {
 	}
 	if w.Guard != 0 {
 		v += w.Guard * (kingGuards(s, me) - kingGuards(s, me.Opp()))
+	}
+	if w.Kind|w.Edge|w.KingEdge != 0 {
+		v += w.boardTerms(s)
 	}
 	return v
 }
