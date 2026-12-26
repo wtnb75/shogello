@@ -30,7 +30,10 @@ var kinds = map[string]kind{
 			"mobility": intKey(0, func(a client.Agent, n int) {
 				a.(*client.AlphaBetaAgent).Weights.Mobility = n
 			}),
-			"guard": intKey(0, func(a client.Agent, n int) { a.(*client.AlphaBetaAgent).Weights.Guard = n }),
+			"guard":    intKey(0, func(a client.Agent, n int) { a.(*client.AlphaBetaAgent).Weights.Guard = n }),
+			"kind":     intKey(0, func(a client.Agent, n int) { a.(*client.AlphaBetaAgent).Weights.Kind = n }),
+			"edge":     intKey(0, func(a client.Agent, n int) { a.(*client.AlphaBetaAgent).Weights.Edge = n }),
+			"kingedge": intKey(0, func(a client.Agent, n int) { a.(*client.AlphaBetaAgent).Weights.KingEdge = n }),
 			"killer": boolKey(func(a client.Agent, on bool) {
 				a.(*client.AlphaBetaAgent).Features.Killer = on
 			}),
