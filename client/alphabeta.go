@@ -30,7 +30,7 @@ type EvalWeights struct {
 }
 
 // DefaultEvalWeights are the weights of NewAlphaBetaAgent.
-var DefaultEvalWeights = EvalWeights{Piece: 100, KingDanger: 150, Stone: 50, Mobility: 2, Kind: 25, Edge: 10, KingEdge: 30}
+var DefaultEvalWeights = EvalWeights{Piece: 100, KingDanger: 150, Stone: 50, Mobility: 2, Kind: 25, Edge: 20, KingEdge: 30}
 
 // AlphaBetaAgent searches with alpha-beta, one move deeper at a time, until the
 // time for the move is up, the depth limit is reached or the game is proven won

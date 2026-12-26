@@ -36,9 +36,9 @@ func TestEvaluateTerms(t *testing.T) {
 	}
 }
 
-// The weights that won their matches (S-062).
+// The weights that won their matches (S-062, S-043).
 func TestDefaultEvalWeights(t *testing.T) {
-	want := EvalWeights{Piece: 100, KingDanger: 150, Stone: 50, Mobility: 2, Kind: 25, Edge: 10, KingEdge: 30}
+	want := EvalWeights{Piece: 100, KingDanger: 150, Stone: 50, Mobility: 2, Kind: 25, Edge: 20, KingEdge: 30}
 	if DefaultEvalWeights != want {
 		t.Errorf("default weights %+v, want %+v", DefaultEvalWeights, want)
 	}
