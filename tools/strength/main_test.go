@@ -40,8 +40,22 @@ func kifuCount(t *testing.T, dir string) int {
 
 func TestPlan(t *testing.T) {
 	timed := []time.Duration{100 * time.Millisecond, 500 * time.Millisecond}
-	if got := len(plan("", timed)); got != 24 {
-		t.Errorf("%d matches, want 24", got)
+	if got := len(plan("", timed)); got != 29 {
+		t.Errorf("%d matches, want 29", got)
+	}
+	want := []string{
+		"alphabeta:depth=1", "alphabeta:depth=2", "alphabeta:depth=3", "alphabeta:depth=4",
+		"alphabeta:qs=0",
+		"alphabeta:piece=0", "alphabeta:piece=200",
+		"alphabeta:king=0", "alphabeta:king=300",
+		"alphabeta:stone=0", "alphabeta:stone=100",
+		"alphabeta:mobility=0", "alphabeta:mobility=4",
+		"alphabeta:kind=0", "alphabeta:edge=0", "alphabeta:kingedge=0",
+		"mcts:playouts=125", "mcts:playouts=2000",
+		"mcts:c=0.125", "mcts:c=0.5", "mcts:c=1.4",
+	}
+	if !slices.Equal(params, want) {
+		t.Errorf("params = %q, want %q", params, want)
 	}
 	defaults := 0
 	for _, m := range plan("mcts", timed) {
